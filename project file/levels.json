@@ -1,0 +1,1270 @@
+{
+ "version": 1,
+ "ingredients": {
+  "E": "espresso",
+  "M": "milk",
+  "F": "foam",
+  "S": "chocolate",
+  "K": "caramel",
+  "G": "matcha",
+  "B": "berry"
+ },
+ "recipes": {
+  "latte": [
+   "E",
+   "M",
+   "F"
+  ],
+  "cappuccino": [
+   "E",
+   "F",
+   "F"
+  ],
+  "mocha": [
+   "S",
+   "E",
+   "M"
+  ],
+  "caramel_latte": [
+   "K",
+   "E",
+   "M"
+  ],
+  "matcha_latte": [
+   "G",
+   "M",
+   "F"
+  ],
+  "berry_raf": [
+   "B",
+   "M",
+   "F"
+  ],
+  "hot_chocolate": [
+   "S",
+   "M",
+   "F"
+  ],
+  "big_mocha": [
+   "S",
+   "E",
+   "M",
+   "M",
+   "F"
+  ],
+  "big_berry_latte": [
+   "B",
+   "E",
+   "M",
+   "M",
+   "F"
+  ]
+ },
+ "levels": [
+  {
+   "id": 1,
+   "guests": [
+    {
+     "drink": "latte"
+    }
+   ],
+   "jugs": [
+    [
+     "F"
+    ],
+    [
+     "M",
+     "E"
+    ]
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": false,
+   "minMoves": 3,
+   "moveLimit": 9,
+   "stars": [
+    9,
+    6,
+    3
+   ],
+   "tutorial": true
+  },
+  {
+   "id": 2,
+   "guests": [
+    {
+     "drink": "latte"
+    }
+   ],
+   "jugs": [
+    [],
+    [
+     "M",
+     "E",
+     "F"
+    ]
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": false,
+   "minMoves": 4,
+   "moveLimit": 9,
+   "stars": [
+    9,
+    6,
+    4
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 3,
+   "guests": [
+    {
+     "drink": "latte"
+    }
+   ],
+   "jugs": [
+    [
+     "F",
+     "E",
+     "M"
+    ],
+    []
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": false,
+   "minMoves": 4,
+   "moveLimit": 9,
+   "stars": [
+    9,
+    6,
+    4
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 4,
+   "guests": [
+    {
+     "drink": "cappuccino"
+    },
+    {
+     "drink": "latte"
+    }
+   ],
+   "jugs": [
+    [],
+    [
+     "F",
+     "E",
+     "E",
+     "F"
+    ],
+    [
+     "F",
+     "M"
+    ]
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": false,
+   "minMoves": 7,
+   "moveLimit": 11,
+   "stars": [
+    11,
+    9,
+    7
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 5,
+   "guests": [
+    {
+     "drink": "latte"
+    },
+    {
+     "drink": "cappuccino"
+    }
+   ],
+   "jugs": [
+    [],
+    [
+     "F",
+     "E",
+     "F",
+     "M"
+    ],
+    [
+     "E",
+     "F"
+    ]
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": false,
+   "minMoves": 7,
+   "moveLimit": 11,
+   "stars": [
+    11,
+    9,
+    7
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 6,
+   "guests": [
+    {
+     "drink": "latte"
+    },
+    {
+     "drink": "cappuccino"
+    }
+   ],
+   "jugs": [
+    [
+     "E",
+     "F"
+    ],
+    [],
+    [
+     "F",
+     "M",
+     "E",
+     "F"
+    ]
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": false,
+   "minMoves": 7,
+   "moveLimit": 11,
+   "stars": [
+    11,
+    9,
+    7
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 7,
+   "guests": [
+    {
+     "drink": "latte"
+    },
+    {
+     "drink": "cappuccino"
+    }
+   ],
+   "jugs": [
+    [
+     "F",
+     "M",
+     "E",
+     "F"
+    ],
+    [
+     "E",
+     "F"
+    ],
+    []
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": false,
+   "minMoves": 7,
+   "moveLimit": 11,
+   "stars": [
+    11,
+    9,
+    7
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 8,
+   "guests": [
+    {
+     "drink": "cappuccino"
+    },
+    {
+     "drink": "mocha"
+    }
+   ],
+   "jugs": [
+    [
+     "M",
+     "F"
+    ],
+    [],
+    [
+     "E",
+     "S",
+     "E",
+     "F"
+    ]
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": false,
+   "minMoves": 7,
+   "moveLimit": 11,
+   "stars": [
+    11,
+    9,
+    7
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 9,
+   "guests": [
+    {
+     "drink": "latte"
+    },
+    {
+     "drink": "mocha"
+    }
+   ],
+   "jugs": [
+    [
+     "F",
+     "E",
+     "M"
+    ],
+    [
+     "E",
+     "S",
+     "M"
+    ],
+    []
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": false,
+   "minMoves": 7,
+   "moveLimit": 11,
+   "stars": [
+    11,
+    9,
+    7
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 10,
+   "guests": [
+    {
+     "drink": "cappuccino"
+    },
+    {
+     "drink": "latte"
+    }
+   ],
+   "jugs": [
+    [],
+    [
+     "E",
+     "E",
+     "F"
+    ],
+    [
+     "F",
+     "F",
+     "M"
+    ]
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": false,
+   "minMoves": 7,
+   "moveLimit": 11,
+   "stars": [
+    11,
+    9,
+    7
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 11,
+   "guests": [
+    {
+     "drink": "caramel_latte"
+    },
+    {
+     "drink": "latte"
+    },
+    {
+     "drink": "mocha"
+    }
+   ],
+   "jugs": [
+    [],
+    [
+     "F",
+     "E"
+    ],
+    [
+     "M",
+     "S",
+     "E",
+     "M"
+    ],
+    [
+     "E",
+     "K",
+     "M"
+    ]
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": false,
+   "minMoves": 10,
+   "moveLimit": 13,
+   "stars": [
+    13,
+    11,
+    10
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 12,
+   "guests": [
+    {
+     "drink": "latte"
+    },
+    {
+     "drink": "mocha"
+    },
+    {
+     "drink": "caramel_latte"
+    }
+   ],
+   "jugs": [
+    [
+     "M",
+     "S"
+    ],
+    [],
+    [
+     "E",
+     "K",
+     "E",
+     "M"
+    ],
+    [
+     "F",
+     "E",
+     "M"
+    ]
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": false,
+   "minMoves": 10,
+   "moveLimit": 13,
+   "stars": [
+    13,
+    11,
+    10
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 13,
+   "guests": [
+    {
+     "drink": "mocha"
+    },
+    {
+     "drink": "caramel_latte"
+    },
+    {
+     "drink": "latte"
+    }
+   ],
+   "jugs": [
+    [],
+    [
+     "M",
+     "K",
+     "E",
+     "M"
+    ],
+    [
+     "F"
+    ],
+    [
+     "E",
+     "E",
+     "S",
+     "M"
+    ]
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": false,
+   "minMoves": 10,
+   "moveLimit": 13,
+   "stars": [
+    13,
+    11,
+    10
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 14,
+   "guests": [
+    {
+     "drink": "latte"
+    },
+    {
+     "drink": "caramel_latte"
+    },
+    {
+     "drink": "mocha"
+    }
+   ],
+   "jugs": [
+    [
+     "E",
+     "K",
+     "S",
+     "M"
+    ],
+    [
+     "F",
+     "E",
+     "M"
+    ],
+    [
+     "E",
+     "M"
+    ],
+    []
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": false,
+   "minMoves": 10,
+   "moveLimit": 13,
+   "stars": [
+    13,
+    11,
+    10
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 15,
+   "guests": [
+    {
+     "drink": "mocha"
+    },
+    {
+     "drink": "caramel_latte"
+    },
+    {
+     "drink": "cappuccino"
+    }
+   ],
+   "jugs": [
+    [
+     "S",
+     "E",
+     "E",
+     "F"
+    ],
+    [],
+    [
+     "M",
+     "E",
+     "K",
+     "M"
+    ],
+    [
+     "F"
+    ]
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": false,
+   "minMoves": 11,
+   "moveLimit": 12,
+   "stars": [
+    12,
+    12,
+    11
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 16,
+   "guests": [
+    {
+     "drink": "mocha"
+    },
+    {
+     "drink": "matcha_latte"
+    },
+    {
+     "drink": "latte"
+    }
+   ],
+   "jugs": [
+    [
+     "E",
+     "G",
+     "S",
+     "M"
+    ],
+    [],
+    [
+     "F",
+     "F",
+     "M"
+    ],
+    [
+     "E",
+     "M"
+    ]
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": false,
+   "minMoves": 10,
+   "moveLimit": 13,
+   "stars": [
+    13,
+    11,
+    10
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 17,
+   "guests": [
+    {
+     "drink": "caramel_latte"
+    },
+    {
+     "drink": "matcha_latte"
+    },
+    {
+     "drink": "mocha"
+    }
+   ],
+   "jugs": [
+    [
+     "S",
+     "K",
+     "M"
+    ],
+    [],
+    [
+     "M",
+     "F",
+     "G",
+     "E"
+    ],
+    [
+     "M",
+     "E"
+    ]
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": false,
+   "minMoves": 10,
+   "moveLimit": 13,
+   "stars": [
+    13,
+    11,
+    10
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 18,
+   "guests": [
+    {
+     "drink": "matcha_latte"
+    },
+    {
+     "drink": "latte"
+    },
+    {
+     "drink": "caramel_latte"
+    }
+   ],
+   "jugs": [
+    [
+     "E",
+     "M"
+    ],
+    [
+     "F",
+     "G",
+     "F",
+     "E"
+    ],
+    [],
+    [
+     "K",
+     "M",
+     "M"
+    ]
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": false,
+   "minMoves": 10,
+   "moveLimit": 13,
+   "stars": [
+    13,
+    11,
+    10
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 19,
+   "guests": [
+    {
+     "drink": "caramel_latte"
+    },
+    {
+     "drink": "latte"
+    },
+    {
+     "drink": "mocha"
+    }
+   ],
+   "jugs": [
+    [
+     "K",
+     "F",
+     "M"
+    ],
+    [],
+    [
+     "E",
+     "E",
+     "S",
+     "M"
+    ],
+    [
+     "E",
+     "M"
+    ]
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": false,
+   "minMoves": 10,
+   "moveLimit": 13,
+   "stars": [
+    13,
+    11,
+    10
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 20,
+   "guests": [
+    {
+     "drink": "latte"
+    },
+    {
+     "drink": "mocha"
+    },
+    {
+     "drink": "caramel_latte"
+    }
+   ],
+   "jugs": [
+    [
+     "F",
+     "E",
+     "S",
+     "M"
+    ],
+    [],
+    [
+     "E",
+     "K",
+     "M"
+    ],
+    [
+     "E",
+     "M"
+    ]
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": false,
+   "minMoves": 10,
+   "moveLimit": 13,
+   "stars": [
+    13,
+    11,
+    10
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 21,
+   "guests": [
+    {
+     "drink": "berry_raf"
+    },
+    {
+     "drink": "matcha_latte"
+    },
+    {
+     "drink": "matcha_latte"
+    },
+    {
+     "drink": "hot_chocolate"
+    }
+   ],
+   "jugs": [
+    [],
+    [
+     "F",
+     "F",
+     "F",
+     "B"
+    ],
+    [
+     "F",
+     "M",
+     "S",
+     "M"
+    ],
+    [
+     "G",
+     "G",
+     "M",
+     "M"
+    ]
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": true,
+   "minMoves": 13,
+   "moveLimit": 16,
+   "stars": [
+    16,
+    14,
+    13
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 22,
+   "guests": [
+    {
+     "drink": "matcha_latte"
+    },
+    {
+     "drink": "mocha"
+    },
+    {
+     "drink": "hot_chocolate"
+    },
+    {
+     "drink": "matcha_latte"
+    }
+   ],
+   "jugs": [
+    [
+     "F",
+     "M",
+     "F",
+     "S"
+    ],
+    [],
+    [
+     "S",
+     "E",
+     "G",
+     "M"
+    ],
+    [
+     "F",
+     "G",
+     "M",
+     "M"
+    ]
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": true,
+   "minMoves": 13,
+   "moveLimit": 16,
+   "stars": [
+    16,
+    14,
+    13
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 23,
+   "guests": [
+    {
+     "drink": "matcha_latte"
+    },
+    {
+     "drink": "hot_chocolate"
+    },
+    {
+     "drink": "mocha"
+    },
+    {
+     "drink": "berry_raf"
+    }
+   ],
+   "jugs": [
+    [],
+    [
+     "B",
+     "S",
+     "G",
+     "M"
+    ],
+    [
+     "M",
+     "E",
+     "M",
+     "F"
+    ],
+    [
+     "F",
+     "M",
+     "S",
+     "F"
+    ]
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": true,
+   "minMoves": 13,
+   "moveLimit": 16,
+   "stars": [
+    16,
+    14,
+    13
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 24,
+   "guests": [
+    {
+     "drink": "berry_raf"
+    },
+    {
+     "drink": "berry_raf"
+    },
+    {
+     "drink": "mocha"
+    },
+    {
+     "drink": "hot_chocolate"
+    }
+   ],
+   "jugs": [
+    [
+     "M",
+     "S",
+     "B",
+     "E"
+    ],
+    [],
+    [
+     "F",
+     "S",
+     "M",
+     "M"
+    ],
+    [
+     "F",
+     "F",
+     "M",
+     "B"
+    ]
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": true,
+   "minMoves": 13,
+   "moveLimit": 16,
+   "stars": [
+    16,
+    14,
+    13
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 25,
+   "guests": [
+    {
+     "drink": "hot_chocolate"
+    },
+    {
+     "drink": "mocha"
+    },
+    {
+     "drink": "mocha"
+    },
+    {
+     "drink": "berry_raf"
+    }
+   ],
+   "jugs": [
+    [
+     "M",
+     "S",
+     "M",
+     "E"
+    ],
+    [
+     "E",
+     "S",
+     "B",
+     "F"
+    ],
+    [],
+    [
+     "M",
+     "M",
+     "S",
+     "F"
+    ]
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": true,
+   "minMoves": 13,
+   "moveLimit": 16,
+   "stars": [
+    16,
+    14,
+    13
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 26,
+   "guests": [
+    {
+     "drink": "berry_raf"
+    },
+    {
+     "drink": "big_mocha"
+    },
+    {
+     "drink": "latte"
+    }
+   ],
+   "jugs": [
+    [
+     "S",
+     "M",
+     "M"
+    ],
+    [
+     "F",
+     "E",
+     "B",
+     "M"
+    ],
+    [
+     "F",
+     "F",
+     "M",
+     "E"
+    ],
+    []
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": true,
+   "minMoves": 12,
+   "moveLimit": 15,
+   "stars": [
+    15,
+    13,
+    12
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 27,
+   "guests": [
+    {
+     "drink": "berry_raf"
+    },
+    {
+     "drink": "big_berry_latte"
+    },
+    {
+     "drink": "big_mocha"
+    }
+   ],
+   "jugs": [
+    [
+     "M",
+     "E",
+     "M"
+    ],
+    [],
+    [
+     "F",
+     "B",
+     "M",
+     "E"
+    ],
+    [
+     "S",
+     "B",
+     "M"
+    ],
+    [
+     "F",
+     "F",
+     "M"
+    ]
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": true,
+   "minMoves": 14,
+   "moveLimit": 17,
+   "stars": [
+    17,
+    15,
+    14
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 28,
+   "guests": [
+    {
+     "drink": "big_mocha"
+    },
+    {
+     "drink": "latte"
+    },
+    {
+     "drink": "berry_raf"
+    }
+   ],
+   "jugs": [
+    [
+     "F",
+     "F",
+     "M",
+     "M"
+    ],
+    [
+     "F",
+     "E",
+     "E",
+     "M"
+    ],
+    [],
+    [
+     "B",
+     "S",
+     "M"
+    ]
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": true,
+   "minMoves": 12,
+   "moveLimit": 15,
+   "stars": [
+    15,
+    13,
+    12
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 29,
+   "guests": [
+    {
+     "drink": "big_mocha"
+    },
+    {
+     "drink": "latte"
+    },
+    {
+     "drink": "big_berry_latte"
+    }
+   ],
+   "jugs": [
+    [
+     "M",
+     "F",
+     "M",
+     "S"
+    ],
+    [
+     "F",
+     "B",
+     "M"
+    ],
+    [],
+    [
+     "E",
+     "M"
+    ],
+    [
+     "F",
+     "E",
+     "E",
+     "M"
+    ]
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": true,
+   "minMoves": 14,
+   "moveLimit": 17,
+   "stars": [
+    17,
+    15,
+    14
+   ],
+   "tutorial": false
+  },
+  {
+   "id": 30,
+   "guests": [
+    {
+     "drink": "big_mocha"
+    },
+    {
+     "drink": "berry_raf"
+    },
+    {
+     "drink": "latte"
+    }
+   ],
+   "jugs": [
+    [
+     "F",
+     "F",
+     "M"
+    ],
+    [],
+    [
+     "M",
+     "M",
+     "E",
+     "M"
+    ],
+    [
+     "B",
+     "S",
+     "E",
+     "F"
+    ]
+   ],
+   "jugCapacity": 4,
+   "hiddenLayers": true,
+   "minMoves": 12,
+   "moveLimit": 15,
+   "stars": [
+    15,
+    13,
+    12
+   ],
+   "tutorial": false
+  }
+ ]
+}

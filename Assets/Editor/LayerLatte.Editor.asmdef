@@ -1,0 +1,19 @@
+{
+    "name": "LayerLatte.Editor",
+    "rootNamespace": "LayerLatte",
+    "references": [
+        "LayerLatte.Runtime",
+        "Unity.TextMeshPro"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

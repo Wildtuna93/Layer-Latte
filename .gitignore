@@ -1,0 +1,18 @@
+Library/
+Temp/
+Obj/
+obj/
+Logs/
+UserSettings/
+Build/
+Builds/
+*.csproj
+*.sln
+.vs/
+.gradle/
+.idea/
+.DS_Store
+*.apk
+*.aab
+*.keystore
+project file/fonts/*.woff2
