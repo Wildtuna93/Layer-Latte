@@ -2075,7 +2075,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 8151244985384206911}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: 7ba13281ed754d00a5497d27f2a2a104, type: 3}
   m_Name: 
   m_EditorClassIdentifier: LayerLatte.Runtime::LayerLatte.Clicker
   Interactable: 1
@@ -2360,6 +2360,36 @@ MonoBehaviour:
   Root: {fileID: 2595751925561511692}
   Home: {x: 0, y: 0}
   SurfaceWorld: {x: 0, y: 0, z: 0}
+  liquid: {fileID: 9086838948151363665}
+  layers:
+  - {fileID: 2717973802897958655}
+  - {fileID: 8322300233841857510}
+  - {fileID: 6353652942556616689}
+  - {fileID: 2878783060863057030}
+  - {fileID: 4199306818774424315}
+  ghosts:
+  - {fileID: 4771124685360719544}
+  - {fileID: 4349286669860874546}
+  - {fileID: 6205644487578167636}
+  - {fileID: 6821904028168650266}
+  - {fileID: 6694630071913227553}
+  marks:
+  - {fileID: 991190418658526197}
+  - {fileID: 4940774924892064593}
+  - {fileID: 2329063837372612007}
+  - {fileID: 2634061603544743655}
+  - {fileID: 5523814974039068673}
+  glass: {fileID: 5172121288625037420}
+  backGlass: {fileID: 5885626948398237968}
+  band: {fileID: 6609964339970852860}
+  glow: {fileID: 9216048620555109939}
+  dot: {fileID: 817396606820755278}
+  shadow: {fileID: 657494778380421248}
+  steam:
+  - {fileID: 6196754499580602322}
+  - {fileID: 5072515842201786776}
+  - {fileID: 481153243798068317}
+  badge: {fileID: 6181837522148597373}
 --- !u!1 &8535262305854605186
 GameObject:
   m_ObjectHideFlags: 0

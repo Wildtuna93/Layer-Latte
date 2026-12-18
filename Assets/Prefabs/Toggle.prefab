@@ -205,9 +205,9 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: 1e89271a38f754965aae7adb0986b47f, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 489f494fbf6a4dc49376d5b5e5972ccb, type: 3}
   m_Type: 0
-  m_PreserveAspect: 0
+  m_PreserveAspect: 1
   m_FillCenter: 1
   m_FillMethod: 4
   m_FillAmount: 1
@@ -366,6 +366,7 @@ GameObject:
   - component: {fileID: 2002676178001936838}
   - component: {fileID: 1142907958289151709}
   - component: {fileID: 6680530998612887213}
+  - component: {fileID: 6887489950953131265}
   m_Layer: 0
   m_Name: Toggle
   m_TagString: Untagged
@@ -443,10 +444,28 @@ MonoBehaviour:
   m_GameObject: {fileID: 7377865316366159984}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: 7ba13281ed754d00a5497d27f2a2a104, type: 3}
   m_Name: 
   m_EditorClassIdentifier: LayerLatte.Runtime::LayerLatte.Clicker
   Interactable: 1
+--- !u!114 &6887489950953131265
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7377865316366159984}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c7c02857910bf497f934f58f9126a47a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: LayerLatte.Runtime::LayerLatte.SettingToggle
+  track: {fileID: 6225339736237450480}
+  thumb: {fileID: 1402707425125721410}
+  onX: 84
+  offX: 28
+  onColor: {r: 0.8901961, g: 0.6392157, b: 0.23137255, a: 1}
+  offColor: {r: 0.78, g: 0.72, b: 0.64, a: 1}
 --- !u!1 &8445838557212898949
 GameObject:
   m_ObjectHideFlags: 0

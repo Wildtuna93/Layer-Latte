@@ -7,9 +7,9 @@ namespace LayerLatte
 {
     public class CoachMark : MonoBehaviour
     {
-        Image[] shades;
-        RectTransform bubble;
-        TMP_Text label;
+        [SerializeField] Image[] shades;
+        [SerializeField] RectTransform bubble;
+        [SerializeField] TMP_Text label;
         Action onClose;
         bool blockOutside;
 
@@ -125,5 +125,22 @@ namespace LayerLatte
         }
 
         public bool Visible { get { return gameObject.activeSelf; } }
+
+#if UNITY_EDITOR
+        public void Cache()
+        {
+            var list = new System.Collections.Generic.List<Image>();
+            for (int i = 0; i < 4; i++)
+            {
+                var shade = transform.Find("Shade" + i);
+                if (shade != null) list.Add(shade.GetComponent<Image>());
+            }
+            shades = list.ToArray();
+            var bubbleTransform = transform.Find("Bubble");
+            if (bubbleTransform == null) return;
+            bubble = bubbleTransform as RectTransform;
+            label = bubbleTransform.GetComponentInChildren<TMP_Text>(true);
+        }
+#endif
     }
 }

@@ -28,25 +28,33 @@ namespace LayerLatte
         PourMove? hint;
         float idle;
         int layersThisAttempt;
-        GuestSlot[] guests;
+        GuestCard[] guests;
         VesselWidget[] jugs;
         VesselWidget[] cups;
-        TMP_Text levelLabel;
-        TMP_Text movesLabel;
-        Image movesPlate;
-        Image[] forecast;
-        RectTransform guestBand;
-        RectTransform cupBand;
-        RectTransform jugBand;
-        RectTransform boosterBand;
-        Image stream;
-        RectTransform banner;
-        TMP_Text[] boosterCounts;
-        Image[] boosterLocks;
-        Clicker[] boosterClicks;
-        TMP_Text[] boosterLabels;
-        Image stepsIcon;
-        RectTransform pauseButton;
+        [SerializeField] TMP_Text levelLabel;
+        [SerializeField] TMP_Text movesLabel;
+        [SerializeField] Image movesPlate;
+        [SerializeField] Image[] forecast;
+        [SerializeField] RectTransform guestBand;
+        [SerializeField] RectTransform cupBand;
+        [SerializeField] RectTransform jugBand;
+        [SerializeField] RectTransform boosterBand;
+        [SerializeField] Image stream;
+        [SerializeField] RectTransform banner;
+        [SerializeField] TMP_Text[] boosterCounts;
+        [SerializeField] Image[] boosterLocks;
+        [SerializeField] Clicker[] boosterClicks;
+        [SerializeField] TMP_Text[] boosterLabels;
+        [SerializeField] Image stepsIcon;
+        [SerializeField] RectTransform pauseButton;
+        [SerializeField] Clicker backdropClick;
+        [SerializeField] Clicker pauseClick;
+        [SerializeField] Clicker pourDemoClick;
+        [SerializeField] VesselWidget jugPrefab;
+        [SerializeField] VesselWidget cupPrefab;
+        [SerializeField] GuestCard guestPrefab;
+        [SerializeField] RectTransform[] guestSlots;
+        [SerializeField] RectTransform[] jugSlots;
         int roundId;
         bool resolving;
         int nextPortionVisual;
@@ -55,192 +63,27 @@ namespace LayerLatte
 
         public bool Active { get { return active; } }
 
-        public static GameScreen Create(Transform parent)
+        public void Leave()
         {
-            var root = Ui.Rect(parent, "Game");
-            var screen = root.gameObject.AddComponent<GameScreen>();
-            Sprites.Backdrop(root, true);
-            screen.BuildTop(root);
-            // Counter top is where the brick ends in bg_game (about 39% up from the bottom).
-            screen.guestBand = Line(root, "Guests", 0.394f);
-            screen.cupBand = Line(root, "Cups", 0.394f);
-            screen.jugBand = Line(root, "Jugs", 0.145f);
-            screen.boosterBand = Band(root, "Boosters", 0.01f, 0.13f);
-            screen.BuildBoosters();
-            screen.stream = Ui.Image(root, "Stream", Art.Rounded(8, 32, 4, Color.white));
-            screen.stream.gameObject.SetActive(false);
-            var bannerImage = Ui.Image(root, "Banner", Sprites.Panel != null ? Sprites.Panel : Art.Rounded(40, 40, 24, Color.white));
-            screen.banner = bannerImage.rectTransform;
-            screen.banner.sizeDelta = new Vector2(420f, 110f);
-            screen.banner.anchorMin = screen.banner.anchorMax = new Vector2(0.5f, 0.5f);
-            Ui.Card(bannerImage);
-            Ui.Text(screen.banner, "", 52, Palette.Text, Fonts.Title, TextAlignmentOptions.Center);
-            screen.banner.gameObject.SetActive(false);
-            var backdrop = Ui.Image(root, "Backdrop", null);
-            backdrop.color = new Color(0f, 0f, 0f, 0f);
-            backdrop.rectTransform.SetAsFirstSibling();
-            var miss = backdrop.gameObject.AddComponent<Clicker>();
-            miss.Handler = screen.ClearSelection;
-            if (screen.pauseButton != null) screen.pauseButton.SetAsLastSibling();
-            screen.levelLabel.transform.parent.SetAsLastSibling();
-            screen.movesPlate.transform.SetAsLastSibling();
-            screen.stream.transform.SetAsLastSibling();
-            screen.banner.SetAsLastSibling();
+            active = false;
+            StopAllCoroutines();
+            gameObject.SetActive(false);
+            Screen.sleepTimeout = SleepTimeout.SystemSetting;
+        }
+
+        public void BindHands()
+        {
+            if (backdropClick != null) backdropClick.Handler = ClearSelection;
+            if (pauseClick != null) pauseClick.Handler = OpenPause;
+            if (boosterClicks != null)
+            {
+                Action[] actions = { DoUndo, DoHint, DoExtra };
+                for (int i = 0; i < boosterClicks.Length && i < actions.Length; i++)
+                    if (boosterClicks[i] != null) boosterClicks[i].Handler = actions[i];
+            }
 #if UNITY_EDITOR
-            var demo = Ui.Image(root, "PourDemoButton", Art.Rounded(200, 48, 16, new Color(1f, 0.97f, 0.92f, 0.96f)));
-            var demoRt = demo.rectTransform;
-            demoRt.anchorMin = demoRt.anchorMax = new Vector2(0.5f, 1f);
-            demoRt.pivot = new Vector2(0.5f, 1f);
-            demoRt.sizeDelta = new Vector2(210f, 48f);
-            demoRt.anchoredPosition = new Vector2(0f, -6f);
-            var demoText = Ui.Text(demoRt, "Pour demo", 26, Palette.Text, Fonts.Bold, TextAlignmentOptions.Center);
-            Ui.Stretch(demoText.rectTransform);
-            var demoClick = demo.gameObject.AddComponent<Clicker>();
-            demoClick.Handler = () => PourDemo.Begin(root);
-            demoRt.SetAsLastSibling();
+            if (pourDemoClick != null) pourDemoClick.Handler = () => PourDemo.Begin(transform);
 #endif
-            root.gameObject.SetActive(false);
-            return screen;
-        }
-
-        static RectTransform Band(Transform parent, string name, float ymin, float ymax)
-        {
-            var rt = Ui.Rect(parent, name);
-            rt.anchorMin = new Vector2(0f, ymin);
-            rt.anchorMax = new Vector2(1f, ymax);
-            rt.offsetMin = new Vector2(24f, 0f);
-            rt.offsetMax = new Vector2(-24f, 0f);
-            return rt;
-        }
-
-        static RectTransform Line(Transform parent, string name, float y)
-        {
-            var rt = Ui.Rect(parent, name);
-            rt.anchorMin = new Vector2(0f, y);
-            rt.anchorMax = new Vector2(1f, y);
-            rt.pivot = new Vector2(0.5f, 0f);
-            rt.anchoredPosition = Vector2.zero;
-            rt.sizeDelta = new Vector2(-48f, 0f);
-            return rt;
-        }
-
-        void BuildTop(Transform root)
-        {
-            const float hud = 0.862f;
-            pauseButton = Ui.RoundButton(root, Icons.Pause, 92f, OpenPause);
-            var pause = pauseButton;
-            pause.anchorMin = pause.anchorMax = new Vector2(0f, hud);
-            pause.pivot = new Vector2(0.5f, 0.5f);
-            pause.anchoredPosition = new Vector2(70f, 0f);
-
-            var ribbon = Ui.Image(root, "Title", Sprites.Ribbon != null ? Sprites.Ribbon : Art.Rounded(48, 24, 16, Palette.Accent));
-            ribbon.preserveAspect = Sprites.Ribbon != null;
-            ribbon.color = Color.white;
-            var rr = ribbon.rectTransform;
-            rr.anchorMin = rr.anchorMax = new Vector2(0.5f, hud);
-            rr.sizeDelta = new Vector2(420f, 100f);
-            rr.anchoredPosition = Vector2.zero;
-            levelLabel = Ui.Text(rr, "", 46, Color.white, Fonts.Title, TextAlignmentOptions.Center);
-            var lr = levelLabel.rectTransform;
-            lr.anchorMin = new Vector2(0.18f, 0.2f);
-            lr.anchorMax = new Vector2(0.82f, 0.8f);
-            lr.offsetMin = Vector2.zero;
-            lr.offsetMax = Vector2.zero;
-
-            var plate = Ui.Image(root, "Moves", Art.Rounded(40, 32, 18, Color.white));
-            plate.type = Image.Type.Sliced;
-            plate.color = new Color(1f, 0.965f, 0.91f, 0.96f);
-            movesPlate = plate;
-            var pr = plate.rectTransform;
-            pr.anchorMin = pr.anchorMax = new Vector2(1f, hud);
-            pr.pivot = new Vector2(1f, 0.5f);
-            pr.sizeDelta = new Vector2(280f, 108f);
-            pr.anchoredPosition = new Vector2(-16f, 0f);
-
-            stepsIcon = Ui.Image(pr, "Steps", LiquidPaint.Steps());
-            stepsIcon.preserveAspect = true;
-            stepsIcon.raycastTarget = false;
-            stepsIcon.color = Palette.Text;
-            var sr = stepsIcon.rectTransform;
-            sr.anchorMin = sr.anchorMax = new Vector2(0f, 1f);
-            sr.pivot = new Vector2(0f, 1f);
-            sr.sizeDelta = new Vector2(34f, 34f);
-            sr.anchoredPosition = new Vector2(14f, -12f);
-
-            movesLabel = Ui.Text(pr, "Moves 0", 34, Palette.Text, Fonts.Title, TextAlignmentOptions.MidlineLeft);
-            var ml = movesLabel.rectTransform;
-            ml.anchorMin = new Vector2(0f, 0.4f);
-            ml.anchorMax = new Vector2(1f, 1f);
-            ml.offsetMin = new Vector2(54f, 0f);
-            ml.offsetMax = new Vector2(-8f, -6f);
-            forecast = new Image[3];
-            for (int i = 0; i < 3; i++)
-            {
-                forecast[i] = Ui.Image(pr, "Star", Sprites.StarEmpty != null ? Sprites.StarEmpty : Art.Circle(32, Palette.Caramel));
-                forecast[i].preserveAspect = true;
-                var fr = forecast[i].rectTransform;
-                fr.anchorMin = fr.anchorMax = new Vector2(0.5f, 0f);
-                fr.pivot = new Vector2(0.5f, 0f);
-                fr.sizeDelta = new Vector2(32f, 32f);
-                fr.anchoredPosition = new Vector2((i - 1) * 40f, 10f);
-            }
-        }
-
-        void BuildBoosters()
-        {
-            Sprite[] arts = { Sprites.BoosterUndo, Sprites.BoosterHint, Sprites.BoosterJug };
-            string[] icons = { Icons.Undo, Icons.Lightbulb, Icons.AddBox };
-            string[] names = { Strings.Undo, Strings.Hint, Strings.ExtraJug };
-            Action[] actions = { DoUndo, DoHint, DoExtra };
-            boosterCounts = new TMP_Text[3];
-            boosterLocks = new Image[3];
-            boosterClicks = new Clicker[3];
-            boosterLabels = new TMP_Text[3];
-            for (int i = 0; i < 3; i++)
-            {
-                RectTransform button;
-                if (arts[i] != null)
-                {
-                    var face = Ui.Image(boosterBand, names[i], arts[i]);
-                    face.preserveAspect = true;
-                    face.color = Color.white;
-                    button = face.rectTransform;
-                    button.sizeDelta = new Vector2(140f, 140f);
-                    var click = face.gameObject.AddComponent<Clicker>();
-                    click.Handler = actions[i];
-                }
-                else button = Ui.RoundButton(boosterBand, icons[i], 140f, actions[i]);
-                button.anchorMin = button.anchorMax = new Vector2(0.5f, 0.55f);
-                button.anchoredPosition = new Vector2((i - 1) * 300f, 8f);
-                boosterClicks[i] = button.GetComponent<Clicker>();
-                var badge = Ui.Image(button, "Badge", Art.Circle(32, Color.white));
-                badge.type = Image.Type.Simple;
-                badge.color = Palette.Accent;
-                var br = badge.rectTransform;
-                br.anchorMin = br.anchorMax = new Vector2(1f, 1f);
-                br.pivot = new Vector2(1f, 1f);
-                br.sizeDelta = new Vector2(40f, 40f);
-                br.anchoredPosition = new Vector2(4f, 4f);
-                var count = Ui.Text(br, "0", 24, Color.white, Fonts.Title, TextAlignmentOptions.Center);
-                Ui.Stretch(count.rectTransform);
-                boosterCounts[i] = count;
-                var caption = Ui.Text(boosterBand, names[i], 28, Palette.Text, Fonts.Bold, TextAlignmentOptions.Center);
-                var cap = caption.rectTransform;
-                cap.anchorMin = cap.anchorMax = new Vector2(0.5f, 0f);
-                cap.sizeDelta = new Vector2(270f, 64f);
-                cap.anchoredPosition = new Vector2((i - 1) * 300f, 36f);
-                boosterLabels[i] = caption;
-                var lockImage = Ui.Image(button, "Lock", Art.Circle(36, Palette.Text));
-                lockImage.type = Image.Type.Simple;
-                var lr = lockImage.rectTransform;
-                lr.anchorMin = lr.anchorMax = new Vector2(0f, 1f);
-                lr.pivot = new Vector2(0f, 1f);
-                lr.sizeDelta = new Vector2(40f, 40f);
-                lr.anchoredPosition = new Vector2(-4f, 4f);
-                var lockText = Ui.Text(lr, Icons.Lock, 26, Color.white, Fonts.Icon, TextAlignmentOptions.Center);
-                Ui.Stretch(lockText.rectTransform);
-                boosterLocks[i] = lockImage;
-            }
         }
 
         public void Begin(LevelDef def, Party party)
@@ -259,6 +102,7 @@ namespace LayerLatte
             roundId++;
             lockedJugs.Clear();
             lockedCups.Clear();
+            BindHands();
             PourAnimator.ClearStrays();
             StopAllCoroutines();
             gameObject.SetActive(true);
@@ -323,29 +167,30 @@ namespace LayerLatte
 
         void BuildPeople()
         {
-            Clear(guestBand);
-            Clear(cupBand);
-            Clear(jugBand);
-            int count = board.DrinkIds.Length;
-            guests = new GuestSlot[count];
-            cups = new VesselWidget[count];
-            for (int i = 0; i < count; i++)
+            if (guestPrefab == null || cupPrefab == null || jugPrefab == null || guestSlots == null || jugSlots == null)
             {
+                Debug.LogError("Game screen slots are not assigned.");
+                return;
+            }
+            int count = board.DrinkIds.Length;
+            guests = new GuestCard[count];
+            cups = new VesselWidget[count];
+            for (int i = 0; i < guestSlots.Length; i++)
+            {
+                ClearSpawn(guestSlots[i]);
+                guestSlots[i].gameObject.SetActive(i < count);
+            }
+            for (int i = 0; i < count && i < guestSlots.Length; i++)
+            {
+                var card = Instantiate(guestPrefab, guestSlots[i]);
                 int guestIndex = (level.Id - 1 + i) % 6;
-                bool xl = board.Recipe[i].Length >= 5;
-                float cupW = Mathf.Min(230f, 1032f / count - 20f);
-                float cupH = xl ? 320f : 240f;
-                guests[i] = GuestSlot.Build(guestBand, i, count, guestIndex, board.DrinkIds[i], board.Recipe[i], cupH + 16f);
                 int captured = i;
-                guests[i].Tap = () => OnCup(captured);
-                var cup = VesselWidget.Create(cupBand, true, new Vector2(cupW, cupH));
+                card.Present(guestIndex, board.DrinkIds[i], board.Recipe[i], i * 0.7f);
+                card.Tap = () => OnCup(captured);
+                guests[i] = card;
+                var cup = Instantiate(cupPrefab, guestSlots[i]);
                 cup.Index = i;
-                var rt = cup.Root;
-                rt.anchorMin = rt.anchorMax = new Vector2((i + 0.5f) / count, 0f);
-                rt.pivot = new Vector2(0.5f, 0f);
-                rt.anchoredPosition = Vector2.zero;
-                rt.sizeDelta = new Vector2(cupW, cupH);
-                cup.Home = Vector2.zero;
+                cup.Home = cup.Root.anchoredPosition;
                 cup.OnTap = widget => OnCup(widget.Index);
                 cups[i] = cup;
             }
@@ -354,35 +199,114 @@ namespace LayerLatte
 
         void LayoutJugs()
         {
-            Clear(jugBand);
             int n = board.Jugs.Count;
             jugs = new VesselWidget[n];
-            int rows = n <= 5 ? 1 : 2;
-            int cols = rows == 1 ? n : 3;
-            float jugW = Mathf.Min(230f, 1032f / cols - 18f);
-            float jugH = rows == 1 ? 260f : 160f;
-            for (int i = 0; i < n; i++)
+            for (int i = 0; i < jugSlots.Length; i++)
             {
-                var jug = VesselWidget.Create(jugBand, false, new Vector2(jugW, jugH));
+                ClearSpawn(jugSlots[i]);
+                jugSlots[i].gameObject.SetActive(i < n);
+            }
+            for (int i = 0; i < n && i < jugSlots.Length; i++)
+            {
+                var jug = Instantiate(jugPrefab, jugSlots[i]);
                 jug.Index = i;
-                int row = rows == 1 ? 0 : i / 3;
-                int col = rows == 1 ? i : i % 3;
-                int inRow = rows == 1 ? n : (row == 0 ? Mathf.Min(3, n) : n - 3);
-                var rt = jug.Root;
-                rt.anchorMin = rt.anchorMax = new Vector2((col + 0.5f) / Mathf.Max(1, inRow), 0f);
-                rt.pivot = new Vector2(0.5f, 0f);
-                rt.sizeDelta = new Vector2(jugW, jugH);
-                rt.anchoredPosition = new Vector2(0f, rows == 1 ? 0f : (row == 0 ? jugH + 16f : 0f));
-                jug.Home = rt.anchoredPosition;
+                jug.Home = jug.Root.anchoredPosition;
                 jug.OnTap = OnJug;
                 jugs[i] = jug;
             }
         }
 
-        static void Clear(Transform band)
+        static void ClearSpawn(RectTransform slot)
         {
-            for (int i = band.childCount - 1; i >= 0; i--) Destroy(band.GetChild(i).gameObject);
+            if (slot == null) return;
+            for (int i = slot.childCount - 1; i >= 0; i--) Destroy(slot.GetChild(i).gameObject);
         }
+
+#if UNITY_EDITOR
+        public void Cache()
+        {
+            guestBand = Named("Guests");
+            cupBand = Named("Cups");
+            jugBand = Named("Jugs");
+            boosterBand = Named("Boosters");
+            var title = transform.Find("Title");
+            if (title != null) levelLabel = title.GetComponentInChildren<TMP_Text>(true);
+            var moves = transform.Find("Moves");
+            if (moves != null)
+            {
+                movesPlate = moves.GetComponent<Image>();
+                var steps = moves.Find("Steps");
+                if (steps != null) stepsIcon = steps.GetComponent<Image>();
+                movesLabel = moves.GetComponentInChildren<TMP_Text>(true);
+                var stars = new List<Image>();
+                for (int i = 0; i < moves.childCount; i++)
+                    if (moves.GetChild(i).name == "Star") stars.Add(moves.GetChild(i).GetComponent<Image>());
+                forecast = stars.ToArray();
+            }
+            var streamTransform = transform.Find("Stream");
+            if (streamTransform != null) stream = streamTransform.GetComponent<Image>();
+            banner = Named("Banner");
+            var backdrop = transform.Find("Backdrop");
+            if (backdrop != null) backdropClick = backdrop.GetComponent<Clicker>();
+            for (int i = 0; i < transform.childCount; i++)
+            {
+                var child = transform.GetChild(i);
+                if (!child.name.EndsWith("Round")) continue;
+                pauseButton = child as RectTransform;
+                pauseClick = child.GetComponent<Clicker>();
+            }
+            var demo = transform.Find("PourDemoButton");
+            if (demo != null) pourDemoClick = demo.GetComponent<Clicker>();
+            var clicks = new List<Clicker>();
+            var labels = new List<TMP_Text>();
+            var counts = new List<TMP_Text>();
+            var locks = new List<Image>();
+            var band = transform.Find("Boosters");
+            if (band != null)
+            {
+                for (int i = 0; i < band.childCount; i++)
+                {
+                    var child = band.GetChild(i);
+                    var click = child.GetComponent<Clicker>();
+                    if (click != null)
+                    {
+                        clicks.Add(click);
+                        var badge = child.Find("Badge");
+                        counts.Add(badge != null ? badge.GetComponentInChildren<TMP_Text>(true) : null);
+                        var lockTransform = child.Find("Lock");
+                        locks.Add(lockTransform != null ? lockTransform.GetComponent<Image>() : null);
+                    }
+                    else
+                    {
+                        var caption = child.GetComponent<TMP_Text>();
+                        if (caption != null) labels.Add(caption);
+                    }
+                }
+            }
+            boosterClicks = clicks.ToArray();
+            boosterLabels = labels.ToArray();
+            boosterCounts = counts.ToArray();
+            boosterLocks = locks.ToArray();
+            var guestList = new List<RectTransform>();
+            var jugList = new List<RectTransform>();
+            for (int i = 1; i <= 8; i++)
+            {
+                var guestSlot = transform.Find("GuestSlot_" + i);
+                if (guestSlot != null) guestList.Add(guestSlot as RectTransform);
+                var jugSlot = transform.Find("JugSlot_" + i);
+                if (jugSlot != null) jugList.Add(jugSlot as RectTransform);
+            }
+            guestSlots = guestList.ToArray();
+            jugSlots = jugList.ToArray();
+        }
+
+        RectTransform Named(string name)
+        {
+            var child = transform.Find(name);
+            return child as RectTransform;
+        }
+#endif
+
 
         void RefreshAll()
         {
@@ -1233,147 +1157,6 @@ namespace LayerLatte
         {
             yield return new WaitForSecondsRealtime(0.35f * index);
             AudioManager.I.Play(Synth.Stars[Mathf.Clamp(index, 0, Synth.Stars.Length - 1)]);
-        }
-    }
-
-    public class GuestSlot
-    {
-        public RectTransform Root;
-        public Action Tap;
-        Image face;
-        int guest;
-        TMP_Text[] rows;
-        TMP_Text[] checks;
-        Image[] rowPlates;
-        char[] recipe;
-        TMP_Text name;
-        float phase;
-
-        public static GuestSlot Build(Transform parent, int index, int count, int guest, string drink, char[] layers, float rise)
-        {
-            var slot = new GuestSlot();
-            slot.recipe = layers;
-            slot.phase = index * 0.7f;
-            int n = layers.Length;
-            const float rowH = 36f;
-            const float rowGap = 6f;
-            float slotW = 1032f / Mathf.Max(1, count);
-            float cardW = Mathf.Min(360f, slotW - 18f);
-            float cardH = 86f + n * rowH + Mathf.Max(0, n - 1) * rowGap + 14f;
-            var card = Ui.Image(parent, "Guest", Art.Rounded(48, 48, 22, Color.white));
-            card.type = Image.Type.Sliced;
-            card.color = new Color(1f, 0.965f, 0.91f, 0.96f);
-            var rt = card.rectTransform;
-            rt.anchorMin = rt.anchorMax = new Vector2((index + 0.5f) / count, 0f);
-            rt.pivot = new Vector2(0.5f, 0f);
-            rt.sizeDelta = new Vector2(cardW, cardH);
-            rt.anchoredPosition = new Vector2(0f, rise);
-            slot.Root = rt;
-            slot.guest = guest;
-            float faceW = Mathf.Min(156f, cardW - 12f);
-            float faceH = faceW * 1.22f;
-            var portrait = Ui.Image(rt, "Face", Sprites.Wait[guest] != null ? Sprites.Wait[guest] : Art.Circle(96, Palette.GuestColors[guest]));
-            portrait.preserveAspect = true;
-            portrait.raycastTarget = false;
-            var pr = portrait.rectTransform;
-            pr.anchorMin = pr.anchorMax = new Vector2(0.5f, 1f);
-            pr.pivot = new Vector2(0.5f, 0f);
-            pr.sizeDelta = new Vector2(faceW, faceH);
-            pr.anchoredPosition = new Vector2(0f, -16f);
-            slot.face = portrait;
-            if (Sprites.Wait[guest] == null)
-            {
-                var letter = Ui.Text(pr, Strings.GuestNames[guest].Substring(0, 1), 64, Color.white, Fonts.Title, TextAlignmentOptions.Center);
-                Ui.Stretch(letter.rectTransform);
-            }
-            slot.name = Ui.Text(rt, Strings.GuestNames[guest], 34, Palette.Text, Fonts.Bold, TextAlignmentOptions.Center);
-            var nr = slot.name.rectTransform;
-            nr.anchorMin = nr.anchorMax = new Vector2(0.5f, 1f);
-            nr.pivot = new Vector2(0.5f, 1f);
-            nr.sizeDelta = new Vector2(cardW - 20f, 36f);
-            nr.anchoredPosition = new Vector2(0f, -12f);
-            var drinkLabel = Ui.Text(rt, Strings.Drink(drink), 26, Palette.TextSoft, Fonts.Body, TextAlignmentOptions.Center);
-            var dr = drinkLabel.rectTransform;
-            dr.anchorMin = dr.anchorMax = new Vector2(0.5f, 1f);
-            dr.pivot = new Vector2(0.5f, 1f);
-            dr.sizeDelta = new Vector2(cardW - 20f, 30f);
-            dr.anchoredPosition = new Vector2(0f, -48f);
-            slot.rows = new TMP_Text[n];
-            slot.checks = new TMP_Text[n];
-            slot.rowPlates = new Image[n];
-            float rowW = cardW - 28f;
-            for (int r = 0; r < n; r++)
-            {
-                int layer = n - 1 - r;
-                var plate = Ui.Image(rt, "Row", Art.Rounded(20, 12, 10, Color.white));
-                plate.type = Image.Type.Sliced;
-                var rr = plate.rectTransform;
-                rr.anchorMin = rr.anchorMax = new Vector2(0.5f, 1f);
-                rr.pivot = new Vector2(0.5f, 1f);
-                rr.sizeDelta = new Vector2(rowW, rowH);
-                rr.anchoredPosition = new Vector2(0f, -86f - r * (rowH + rowGap));
-                var look = Palette.Look(layers[layer]);
-                plate.color = look.Base;
-                slot.rowPlates[r] = plate;
-                float lum = look.Base.r * 0.3f + look.Base.g * 0.59f + look.Base.b * 0.11f;
-                var ink = lum > 0.72f ? Palette.Text : Color.white;
-                slot.rows[r] = Ui.Text(rr, Strings.Ingredient(layers[layer]), 26, ink, Fonts.Bold, TextAlignmentOptions.Center);
-                var rowText = slot.rows[r].rectTransform;
-                rowText.anchorMin = Vector2.zero;
-                rowText.anchorMax = Vector2.one;
-                rowText.offsetMin = new Vector2(8f, 0f);
-                rowText.offsetMax = new Vector2(-36f, 0f);
-                var mark = Ui.Image(rr, "Mark", LiquidPaint.Icon(layers[layer]));
-                mark.preserveAspect = true;
-                mark.color = Color.white;
-                var mk = mark.rectTransform;
-                mk.anchorMin = mk.anchorMax = new Vector2(1f, 0.5f);
-                mk.pivot = new Vector2(1f, 0.5f);
-                mk.sizeDelta = new Vector2(26f, 26f);
-                mk.anchoredPosition = new Vector2(-8f, 0f);
-                slot.checks[r] = Ui.Text(rr, Icons.Check, 26, ink, Fonts.Icon, TextAlignmentOptions.Center);
-                var ck = slot.checks[r].rectTransform;
-                ck.anchorMin = new Vector2(0f, 0f);
-                ck.anchorMax = new Vector2(0.2f, 1f);
-                ck.offsetMin = Vector2.zero;
-                ck.offsetMax = Vector2.zero;
-                slot.checks[r].gameObject.SetActive(false);
-            }
-            var click = card.gameObject.AddComponent<Clicker>();
-            click.Handler = () => { if (slot.Tap != null) slot.Tap(); };
-            return slot;
-        }
-
-        public void Refresh(int filled, bool served)
-        {
-            for (int r = 0; r < recipe.Length; r++)
-            {
-                int layer = recipe.Length - 1 - r;
-                bool done = layer < filled;
-                bool next = layer == filled && !served;
-                var look = Palette.Look(recipe[layer]);
-                rowPlates[r].color = done ? new Color(look.Base.r, look.Base.g, look.Base.b, 0.45f) : next ? look.Base : new Color(look.Base.r, look.Base.g, look.Base.b, 0.35f);
-                rows[r].text = Strings.Ingredient(recipe[layer]);
-                checks[r].gameObject.SetActive(done);
-                checks[r].color = rows[r].color;
-                if (next) rowPlates[r].rectTransform.localScale = Vector3.one * (1f + Mathf.Sin(Time.unscaledTime * 6f) * 0.03f);
-                else rowPlates[r].rectTransform.localScale = Vector3.one;
-            }
-            if (served)
-            {
-                name.text = Strings.Served;
-                if (face != null && Sprites.Happy[guest] != null) face.sprite = Sprites.Happy[guest];
-            }
-        }
-
-        public void Celebrate()
-        {
-            Root.localScale = Vector3.one * 1.06f;
-        }
-
-        public void Sway(float time)
-        {
-            Root.localEulerAngles = new Vector3(0f, 0f, Mathf.Sin(time * 2.1f + phase) * 2f);
         }
     }
 }

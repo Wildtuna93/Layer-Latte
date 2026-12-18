@@ -25,18 +25,18 @@ namespace LayerLatte
         public Vector3 SurfaceWorld;
         public float VolumeError { get; private set; }
 
-        RectTransform liquid;
-        Image[] layers;
-        Image[] ghosts;
-        TMP_Text[] marks;
-        Image glass;
-        Image backGlass;
-        Image band;
-        Image glow;
-        Image dot;
-        Image shadow;
-        Image[] steam;
-        TMP_Text badge;
+        [SerializeField] RectTransform liquid;
+        [SerializeField] Image[] layers;
+        [SerializeField] Image[] ghosts;
+        [SerializeField] TMP_Text[] marks;
+        [SerializeField] Image glass;
+        [SerializeField] Image backGlass;
+        [SerializeField] Image band;
+        [SerializeField] Image glow;
+        [SerializeField] Image dot;
+        [SerializeField] Image shadow;
+        [SerializeField] Image[] steam;
+        [SerializeField] TMP_Text badge;
         Material liquidMat;
         bool useShader;
         FillBand[] bands = None;
@@ -96,9 +96,78 @@ namespace LayerLatte
             return widget;
         }
 
+        void Awake()
+        {
+            Prepare();
+        }
+
+        public void Prepare()
+        {
+            if (band == null || liquidMat != null) return;
+            var source = band.material;
+            if (source == null || source.shader == null || source.shader.name != "LayerLatte/LiquidUI") return;
+            liquidMat = new Material(source);
+            band.material = liquidMat;
+            useShader = true;
+        }
+
+#if UNITY_EDITOR
+        public void Cache()
+        {
+            Root = (RectTransform)transform;
+            shadow = ImageNamed("Shadow");
+            glow = ImageNamed("Glow");
+            backGlass = ImageNamed("Back");
+            glass = ImageNamed("Glass");
+            dot = ImageNamed("Dot");
+            var mask = transform.Find("Mask");
+            if (mask != null)
+            {
+                var liquidTransform = mask.Find("Liquid");
+                if (liquidTransform != null) liquid = (RectTransform)liquidTransform;
+            }
+            var layerList = new System.Collections.Generic.List<Image>();
+            var ghostList = new System.Collections.Generic.List<Image>();
+            var markList = new System.Collections.Generic.List<TMP_Text>();
+            if (liquid != null)
+            {
+                for (int i = 0; i < liquid.childCount; i++)
+                {
+                    var child = liquid.GetChild(i);
+                    if (child.name == "Ghost") ghostList.Add(child.GetComponent<Image>());
+                    if (child.name != "Layer") continue;
+                    layerList.Add(child.GetComponent<Image>());
+                    markList.Add(child.GetComponentInChildren<TMP_Text>(true));
+                }
+            }
+            layers = layerList.ToArray();
+            ghosts = ghostList.ToArray();
+            marks = markList.ToArray();
+            band = ImageNamed("Liquid");
+            var steamList = new System.Collections.Generic.List<Image>();
+            TMP_Text directText = null;
+            for (int i = 0; i < transform.childCount; i++)
+            {
+                var child = transform.GetChild(i);
+                if (child.name == "Steam") steamList.Add(child.GetComponent<Image>());
+                if (child.name == "Text" && directText == null) directText = child.GetComponent<TMP_Text>();
+            }
+            steam = steamList.ToArray();
+            badge = directText;
+        }
+
+        Image ImageNamed(string name)
+        {
+            var child = transform.Find(name);
+            return child != null ? child.GetComponent<Image>() : null;
+        }
+#endif
+
         void OnDestroy()
         {
-            if (liquidMat != null) Destroy(liquidMat);
+            if (liquidMat == null) return;
+            if (Application.isPlaying) Destroy(liquidMat);
+            else DestroyImmediate(liquidMat);
         }
 
         void Build(Vector2 size)
@@ -283,6 +352,7 @@ namespace LayerLatte
 
         public void ShowJug(IList<Portion> stack, int jugCapacity)
         {
+            Prepare();
             badge.gameObject.SetActive(false);
             for (int i = 0; i < ghosts.Length; i++) ghosts[i].gameObject.SetActive(false);
             var built = JugBands(stack, jugCapacity);
@@ -313,6 +383,7 @@ namespace LayerLatte
 
         public void ShowCup(char[] recipe, int filled, bool xl)
         {
+            Prepare();
             SetBadge(xl ? Strings.Xl : "");
             if (useShader)
             {

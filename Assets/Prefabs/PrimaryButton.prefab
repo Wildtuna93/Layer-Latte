@@ -366,7 +366,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 5425826939117530378}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: 7ba13281ed754d00a5497d27f2a2a104, type: 3}
   m_Name: 
   m_EditorClassIdentifier: LayerLatte.Runtime::LayerLatte.Clicker
   Interactable: 1

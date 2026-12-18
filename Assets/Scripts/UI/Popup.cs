@@ -11,13 +11,20 @@ namespace LayerLatte
         public static Sprite PendingArt;
         public static int PendingStars = -1;
 
-        CanvasGroup group;
-        RectTransform panel;
-        TMP_Text title;
-        TMP_Text body;
-        RectTransform buttons;
-        Image art;
-        Image[] stars;
+        [SerializeField] CanvasGroup group;
+        [SerializeField] RectTransform panel;
+        [SerializeField] TMP_Text title;
+        [SerializeField] TMP_Text body;
+        [SerializeField] RectTransform buttons;
+        [SerializeField] Image art;
+        [SerializeField] Image[] stars;
+        [SerializeField] Clicker dimClick;
+        [SerializeField] Clicker[] buttonSlots;
+        [SerializeField] Image[] buttonFaces;
+        [SerializeField] TMP_Text[] buttonLabels;
+        [SerializeField] Sprite primarySprite;
+        [SerializeField] Sprite secondarySprite;
+        [SerializeField] Color dangerColor = new Color(0.76f, 0.27f, 0.18f, 1f);
         Action onBack;
 
         public static Popup Create(Transform parent)
@@ -65,36 +72,43 @@ namespace LayerLatte
         public void Show(string ribbon, string message, Action back, params PopupButton[] actions)
         {
             onBack = back;
-            title.text = ribbon;
-            body.text = message ?? "";
+            if (dimClick != null) dimClick.Handler = () => { if (onBack != null) onBack(); };
+            if (title != null) title.text = ribbon;
+            if (body != null) body.text = message ?? "";
             ShowArt();
-            for (int i = buttons.childCount - 1; i >= 0; i--) Destroy(buttons.GetChild(i).gameObject);
-            float y = 0f;
-            for (int i = 0; i < actions.Length; i++)
+            int count = actions == null ? 0 : actions.Length;
+            if (buttonSlots != null)
             {
-                var action = actions[i];
-                var button = Ui.Button(buttons, action.Label, new Vector2(760f, action.Primary ? 160f : 130f), action.Primary, action.Handler);
-                button.anchorMin = button.anchorMax = new Vector2(0.5f, 1f);
-                button.pivot = new Vector2(0.5f, 1f);
-                button.anchoredPosition = new Vector2(0f, -y);
-                var label = button.GetComponentInChildren<TMP_Text>();
-                if (label != null && IsIcon(action.Label))
+                for (int i = 0; i < buttonSlots.Length; i++)
                 {
-                    label.font = Fonts.Icon;
-                    label.fontSize = 58;
+                    if (buttonSlots[i] == null) continue;
+                    bool on = i < count;
+                    buttonSlots[i].gameObject.SetActive(on);
+                    if (!on) continue;
+                    var action = actions[i];
+                    buttonSlots[i].Handler = action.Handler;
+                    if (buttonFaces != null && i < buttonFaces.Length && buttonFaces[i] != null)
+                    {
+                        if (action.Primary && primarySprite != null) buttonFaces[i].sprite = primarySprite;
+                        else if (!action.Primary && secondarySprite != null) buttonFaces[i].sprite = secondarySprite;
+                    }
+                    if (buttonLabels == null || i >= buttonLabels.Length || buttonLabels[i] == null) continue;
+                    buttonLabels[i].text = action.Label;
+                    if (IsIcon(action.Label))
+                    {
+                        buttonLabels[i].font = Fonts.Icon;
+                        buttonLabels[i].fontSize = 58f;
+                    }
+                    else buttonLabels[i].fontSize = action.Primary ? 52f : 44f;
+                    if (!action.Primary && action.Danger) buttonLabels[i].color = dangerColor;
+                    else buttonLabels[i].color = action.Primary ? Color.white : Palette.Text;
                 }
-                if (!action.Primary && action.Danger && label != null) label.color = Palette.Danger;
-                y += (action.Primary ? 180f : 150f);
             }
-            bool pictured = art != null && art.gameObject.activeSelf;
-            bool starred = stars != null && stars[0] != null && stars[0].gameObject.activeSelf;
-            float artSpace = starred ? 520f : pictured ? 320f : 0f;
-            float height = Mathf.Max(520f, 220f + y + artSpace);
-            panel.sizeDelta = new Vector2(880f, height);
             gameObject.SetActive(true);
             transform.SetAsLastSibling();
             StopAllCoroutines();
             StartCoroutine(Intro());
+            bool starred = stars != null && stars.Length > 0 && stars[0] != null && stars[0].gameObject.activeSelf;
             if (starred) StartCoroutine(PopStars());
             AudioManager.I.Play(Synth.Pop);
         }
@@ -110,58 +124,77 @@ namespace LayerLatte
             int earned = PendingStars;
             PendingArt = null;
             PendingStars = -1;
-            if (picture == null)
+            if (art != null)
             {
-                if (art != null) art.gameObject.SetActive(false);
-                if (stars != null)
-                    for (int i = 0; i < stars.Length; i++)
-                        if (stars[i] != null) stars[i].gameObject.SetActive(false);
-                body.rectTransform.offsetMax = new Vector2(-48f, -170f);
-                return;
-            }
-            if (art == null)
-            {
-                art = Ui.Image(panel, "Art", picture);
-                art.preserveAspect = true;
-                var rt = art.rectTransform;
-                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
-                rt.pivot = new Vector2(0.5f, 1f);
-                rt.sizeDelta = new Vector2(460f, 280f);
-                rt.anchoredPosition = new Vector2(0f, -140f);
-            }
-            art.sprite = picture;
-            art.color = Color.white;
-            art.gameObject.SetActive(true);
-            bool win = picture == Sprites.WinCups && earned >= 0 && Sprites.StarFull != null;
-            if (win)
-            {
-                if (stars == null) stars = new Image[3];
-                for (int i = 0; i < 3; i++)
+                bool show = picture != null;
+                art.gameObject.SetActive(show);
+                if (show)
                 {
-                    if (stars[i] == null)
-                    {
-                        stars[i] = Ui.Image(panel, "WinStar", Sprites.StarEmpty);
-                        stars[i].preserveAspect = true;
-                        var sr = stars[i].rectTransform;
-                        sr.anchorMin = sr.anchorMax = new Vector2(0.5f, 1f);
-                        sr.sizeDelta = new Vector2(120f, 120f);
-                        sr.anchoredPosition = new Vector2((i - 1) * 140f, -430f);
-                    }
-                    stars[i].sprite = i < earned ? Sprites.StarFull : Sprites.StarEmpty;
-                    stars[i].color = Color.white;
-                    stars[i].gameObject.SetActive(true);
-                    stars[i].rectTransform.localScale = Vector3.zero;
+                    art.sprite = picture;
+                    art.preserveAspect = true;
+                    art.color = Color.white;
                 }
-                body.rectTransform.offsetMax = new Vector2(-48f, -560f);
             }
-            else
+            bool win = picture == Sprites.WinCups && earned >= 0 && Sprites.StarFull != null;
+            if (stars == null) return;
+            for (int i = 0; i < stars.Length; i++)
             {
-                if (stars != null)
-                    for (int i = 0; i < stars.Length; i++)
-                        if (stars[i] != null) stars[i].gameObject.SetActive(false);
-                body.rectTransform.offsetMax = new Vector2(-48f, -430f);
+                if (stars[i] == null) continue;
+                stars[i].gameObject.SetActive(win);
+                if (!win) continue;
+                stars[i].sprite = i < earned ? Sprites.StarFull : Sprites.StarEmpty;
+                stars[i].color = Color.white;
+                stars[i].rectTransform.localScale = Vector3.zero;
             }
         }
+
+#if UNITY_EDITOR
+        public void Cache()
+        {
+            group = GetComponent<CanvasGroup>();
+            var panelTransform = transform.Find("Panel");
+            panel = panelTransform as RectTransform;
+            var dim = transform.Find("Dim");
+            if (dim != null) dimClick = dim.GetComponent<Clicker>();
+            if (panelTransform != null)
+            {
+                var texts = new System.Collections.Generic.List<TMP_Text>();
+                for (int i = 0; i < panelTransform.childCount; i++)
+                {
+                    var child = panelTransform.GetChild(i);
+                    if (child.name == "Text") texts.Add(child.GetComponent<TMP_Text>());
+                    if (child.name == "Buttons") buttons = child as RectTransform;
+                    if (child.name == "Art") art = child.GetComponent<Image>();
+                }
+                if (texts.Count > 0) title = texts[0];
+                if (texts.Count > 1) body = texts[1];
+                var starList = new System.Collections.Generic.List<Image>();
+                for (int i = 0; i < panelTransform.childCount; i++)
+                    if (panelTransform.GetChild(i).name == "WinStar")
+                        starList.Add(panelTransform.GetChild(i).GetComponent<Image>());
+                stars = starList.ToArray();
+            }
+            if (buttons != null)
+            {
+                var clicks = new System.Collections.Generic.List<Clicker>();
+                var faces = new System.Collections.Generic.List<Image>();
+                var labels = new System.Collections.Generic.List<TMP_Text>();
+                for (int i = 0; i < buttons.childCount; i++)
+                {
+                    var child = buttons.GetChild(i);
+                    var click = child.GetComponent<Clicker>();
+                    if (click == null) continue;
+                    clicks.Add(click);
+                    faces.Add(child.GetComponent<Image>());
+                    labels.Add(child.GetComponentInChildren<TMP_Text>(true));
+                }
+                buttonSlots = clicks.ToArray();
+                buttonFaces = faces.ToArray();
+                buttonLabels = labels.ToArray();
+            }
+            dangerColor = Palette.Danger;
+        }
+#endif
 
         IEnumerator PopStars()
         {
@@ -212,58 +245,4 @@ namespace LayerLatte
         public Action Handler;
     }
 
-    public class ToastView : MonoBehaviour
-    {
-        TMP_Text label;
-        Coroutine routine;
-
-        public static ToastView Create(Transform parent)
-        {
-            var image = Ui.Image(parent, "Toast", Art.Rounded(64, 64, 40, Color.white));
-            var rt = image.rectTransform;
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
-            rt.pivot = new Vector2(0.5f, 0f);
-            rt.sizeDelta = new Vector2(860f, 110f);
-            rt.anchoredPosition = new Vector2(0f, 80f);
-            image.color = Palette.Text;
-            image.type = Image.Type.Sliced;
-            var view = image.gameObject.AddComponent<ToastView>();
-            view.label = Ui.Text(rt, "", 34, Color.white, Fonts.Bold, TextAlignmentOptions.Center);
-            Ui.Stretch(view.label.rectTransform);
-            image.gameObject.SetActive(false);
-            return view;
-        }
-
-        public void Show(string message)
-        {
-            label.text = message;
-            gameObject.SetActive(true);
-            transform.SetAsLastSibling();
-            if (routine != null) StopCoroutine(routine);
-            routine = StartCoroutine(Life());
-        }
-
-        IEnumerator Life()
-        {
-            var group = GetComponent<CanvasGroup>();
-            if (group == null) group = gameObject.AddComponent<CanvasGroup>();
-            group.alpha = 0f;
-            float t = 0f;
-            while (t < 0.15f)
-            {
-                t += Time.unscaledDeltaTime;
-                group.alpha = t / 0.15f;
-                yield return null;
-            }
-            yield return new WaitForSecondsRealtime(1.6f);
-            t = 0f;
-            while (t < 0.25f)
-            {
-                t += Time.unscaledDeltaTime;
-                group.alpha = 1f - t / 0.25f;
-                yield return null;
-            }
-            gameObject.SetActive(false);
-        }
-    }
 }
