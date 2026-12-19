@@ -6,6 +6,9 @@ namespace LayerLatte
     {
         public const int StateLimit = 1500000;
 
+        // The visibility bit stays with a layer until it reaches the top of its jug.
+        const byte HiddenLayer = 0x80;
+
         static readonly char[] Codes = { '\0', 'E', 'M', 'F', 'S', 'K', 'G', 'B' };
 
         public static byte Code(char c)
@@ -27,7 +30,11 @@ namespace LayerLatte
             {
                 startJugs[i] = new byte[board.Jugs[i].Count];
                 for (int k = 0; k < board.Jugs[i].Count; k++)
-                    startJugs[i][k] = Code(board.Jugs[i][k].Code);
+                {
+                    var portion = board.Jugs[i][k];
+                    byte ingredient = Code(portion.Code);
+                    startJugs[i][k] = portion.Revealed ? ingredient : (byte)(ingredient | HiddenLayer);
+                }
             }
             for (int c = 0; c < cupCount; c++)
             {
@@ -63,32 +70,42 @@ namespace LayerLatte
                 {
                     var src = node.Jugs[a];
                     if (src.Length == 0) continue;
-                    byte top = src[src.Length - 1];
+                    byte top = Ingredient(src[src.Length - 1]);
+                    int run = RunLength(src);
                     for (int c = 0; c < cupCount; c++)
                     {
-                        if (node.Fill[c] < goal[c] && recipe[c][node.Fill[c]] == top)
+                        int space = goal[c] - node.Fill[c];
+                        if (space <= 0) continue;
+                        int count = run < space ? run : space;
+                        bool match = count > 0;
+                        for (int k = 0; k < count; k++)
                         {
-                            var pour = new PourMove(a, PourKind.Cup, c);
-                            var nextJugs = CopyJugs(node.Jugs);
-                            nextJugs[a] = Trim(src);
-                            var nextFill = (byte[])node.Fill.Clone();
-                            nextFill[c]++;
-                            TryEnqueue(seen, queue, nextJugs, nextFill, node, pour);
+                            if (recipe[c][node.Fill[c] + k] != top) match = false;
                         }
+                        if (!match) continue;
+                        var pour = new PourMove(a, PourKind.Cup, c);
+                        var nextJugs = CopyJugs(node.Jugs);
+                        nextJugs[a] = Trim(src, count);
+                        var nextFill = (byte[])node.Fill.Clone();
+                        nextFill[c] = (byte)(nextFill[c] + count);
+                        TryEnqueue(seen, queue, nextJugs, nextFill, node, pour);
                     }
                     for (int b = 0; b < jugCount; b++)
                     {
                         if (b == a) continue;
                         var dst = node.Jugs[b];
                         if (dst.Length >= capacity) continue;
-                        if (dst.Length > 0 && dst[dst.Length - 1] != top) continue;
-                        if (dst.Length == 0 && src.Length == 1) continue;
+                        if (dst.Length > 0 && Ingredient(dst[dst.Length - 1]) != top) continue;
+                        int space = capacity - dst.Length;
+                        int count = run < space ? run : space;
+                        if (count <= 0) continue;
+                        if (dst.Length == 0 && count == src.Length) continue;
                         var pour = new PourMove(a, PourKind.Jug, b);
                         var nextJugs = CopyJugs(node.Jugs);
-                        nextJugs[a] = Trim(src);
-                        var grown = new byte[dst.Length + 1];
+                        nextJugs[a] = Trim(src, count);
+                        var grown = new byte[dst.Length + count];
                         for (int k = 0; k < dst.Length; k++) grown[k] = dst[k];
-                        grown[dst.Length] = top;
+                        for (int k = 0; k < count; k++) grown[dst.Length + k] = top;
                         nextJugs[b] = grown;
                         TryEnqueue(seen, queue, nextJugs, node.Fill, node, pour);
                     }
@@ -124,10 +141,25 @@ namespace LayerLatte
             return copy;
         }
 
-        static byte[] Trim(byte[] src)
+        static byte Ingredient(byte layer) { return (byte)(layer & ~HiddenLayer); }
+
+        static int RunLength(byte[] src)
         {
-            var next = new byte[src.Length - 1];
+            byte top = Ingredient(src[src.Length - 1]);
+            int n = 1;
+            for (int i = src.Length - 2; i >= 0; i--)
+            {
+                if (src[i] != top) break;
+                n++;
+            }
+            return n;
+        }
+
+        static byte[] Trim(byte[] src, int count)
+        {
+            var next = new byte[src.Length - count];
             for (int i = 0; i < next.Length; i++) next[i] = src[i];
+            if (next.Length > 0) next[next.Length - 1] = Ingredient(next[next.Length - 1]);
             return next;
         }
 
@@ -140,7 +172,12 @@ namespace LayerLatte
                 else
                 {
                     var chars = new char[jugs[i].Length];
-                    for (int k = 0; k < jugs[i].Length; k++) chars[k] = Codes[jugs[i][k]];
+                    for (int k = 0; k < jugs[i].Length; k++)
+                    {
+                        byte layer = jugs[i][k];
+                        char code = Codes[Ingredient(layer)];
+                        chars[k] = (layer & HiddenLayer) != 0 ? char.ToLowerInvariant(code) : code;
+                    }
                     parts[i] = new string(chars);
                 }
             }

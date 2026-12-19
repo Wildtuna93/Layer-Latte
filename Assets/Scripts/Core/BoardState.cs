@@ -42,6 +42,7 @@ namespace LayerLatte
         public int PortionId;
         public bool Revealed;
         public int MovesBefore;
+        public Portion[] Portions;
     }
 
     public sealed class BoardState
@@ -49,6 +50,7 @@ namespace LayerLatte
         public int Capacity = 4;
         public List<List<Portion>> Jugs = new List<List<Portion>>();
         public int[] Filled = new int[0];
+        public char[][] Poured = new char[0][];
         public char[][] Recipe = new char[0][];
         public string[] DrinkIds = new string[0];
         public int MovesUsed;
@@ -65,10 +67,34 @@ namespace LayerLatte
         {
             get
             {
+                if (Recipe.Length == 0) return false;
                 for (int i = 0; i < Recipe.Length; i++)
-                    if (Filled[i] < Recipe[i].Length) return false;
-                return Recipe.Length > 0;
+                    if (!CupDone(i)) return false;
+                return true;
             }
+        }
+
+        public bool CupDone(int cup)
+        {
+            if (cup < 0 || cup >= Recipe.Length) return false;
+            if (Filled[cup] < Recipe[cup].Length) return false;
+            EnsurePoured();
+            for (int i = 0; i < Recipe[cup].Length; i++)
+                if (Poured[cup][i] != Recipe[cup][i]) return false;
+            return true;
+        }
+
+        public bool OrderFailed()
+        {
+            EnsurePoured();
+            for (int c = 0; c < Recipe.Length; c++)
+            {
+                int n = Filled[c];
+                if (n > Recipe[c].Length) n = Recipe[c].Length;
+                for (int i = 0; i < n; i++)
+                    if (Poured[c][i] != '\0' && Poured[c][i] != Recipe[c][i]) return true;
+            }
+            return false;
         }
 
         public bool OutOfMoves { get { return !IsWin && MovesUsed >= MoveBudget; } }
@@ -83,8 +109,12 @@ namespace LayerLatte
             board.DrinkIds = (string[])level.Drinks.Clone();
             board.Recipe = new char[level.Drinks.Length][];
             board.Filled = new int[level.Drinks.Length];
+            board.Poured = new char[level.Drinks.Length][];
             for (int i = 0; i < level.Drinks.Length; i++)
+            {
                 board.Recipe[i] = catalog.Recipes[level.Drinks[i]];
+                board.Poured[i] = new char[board.Recipe[i].Length];
+            }
             for (int j = 0; j < level.Jugs.Count; j++)
             {
                 var stack = new List<Portion>();
@@ -117,18 +147,54 @@ namespace LayerLatte
             return true;
         }
 
-        public bool CanPourCup(int from, int cup)
+        public bool CanPourCup(int from, int cup, bool requireRecipe = true)
         {
-            if (from < 0 || from >= Jugs.Count || cup < 0 || cup >= Recipe.Length) return false;
-            var src = Jugs[from];
-            if (src.Count == 0) return false;
-            if (Filled[cup] >= Recipe[cup].Length) return false;
-            return src[src.Count - 1].Code == Recipe[cup][Filled[cup]];
+            int amount = CupAmount(from, cup);
+            if (amount == 0) return false;
+            if (!requireRecipe) return true;
+            var source = Jugs[from];
+            char ingredient = source[source.Count - 1].Code;
+            for (int i = 0; i < amount; i++)
+                if (Recipe[cup][Filled[cup] + i] != ingredient) return false;
+            return true;
         }
 
         public bool Can(PourMove move)
         {
             return move.Kind == PourKind.Cup ? CanPourCup(move.From, move.To) : CanPourJug(move.From, move.To);
+        }
+
+        public int Amount(PourMove move)
+        {
+            return move.Kind == PourKind.Cup ? CupAmount(move.From, move.To) : JugAmount(move.From, move.To);
+        }
+
+        int JugAmount(int from, int to)
+        {
+            if (!CanPourJug(from, to)) return 0;
+            int run = Run(Jugs[from]);
+            int space = Capacity - Jugs[to].Count;
+            return run < space ? run : space;
+        }
+
+        int CupAmount(int from, int cup)
+        {
+            if (from < 0 || from >= Jugs.Count || cup < 0 || cup >= Recipe.Length) return 0;
+            var source = Jugs[from];
+            int space = Recipe[cup].Length - Filled[cup];
+            return source.Count == 0 || space <= 0 ? 0 : System.Math.Min(Run(source), space);
+        }
+
+        static int Run(List<Portion> src)
+        {
+            char code = src[src.Count - 1].Code;
+            int n = 1;
+            for (int i = src.Count - 2; i >= 0; i--)
+            {
+                if (!src[i].Revealed || src[i].Code != code) break;
+                n++;
+            }
+            return n;
         }
 
         public string JugRefusal(int from, int to)
@@ -143,44 +209,83 @@ namespace LayerLatte
             if (from < 0 || Jugs[from].Count == 0) return Strings.JugEmpty;
             if (Filled[cup] >= Recipe[cup].Length) return guestName + " already has a drink";
             char need = Recipe[cup][Filled[cup]];
+            var source = Jugs[from];
+            if (source[source.Count - 1].Code == need) return Strings.TooManyLayers;
             return guestName + " needs " + Strings.Ingredient(need) + " next";
         }
 
         public MoveRecord Commit(PourMove move)
         {
             var src = Jugs[move.From];
-            var portion = src[src.Count - 1];
+            int count = Amount(move);
+            if (count < 1) throw new System.InvalidOperationException("The selected vessels cannot transfer liquid.");
+            int start = src.Count - count;
+            var snapshot = new Portion[count];
+            var moved = new Portion[count];
+            for (int i = 0; i < count; i++)
+            {
+                moved[i] = src[start + i];
+                snapshot[i] = moved[i].Clone();
+            }
+            var top = snapshot[count - 1];
             var record = new MoveRecord
             {
                 Move = move,
-                Code = portion.Code,
-                PortionId = portion.Id,
-                Revealed = portion.Revealed,
-                MovesBefore = MovesUsed
+                Code = top.Code,
+                PortionId = top.Id,
+                Revealed = top.Revealed,
+                MovesBefore = MovesUsed,
+                Portions = snapshot
             };
-            src.RemoveAt(src.Count - 1);
+            src.RemoveRange(start, count);
             if (src.Count > 0) src[src.Count - 1].Revealed = true;
-            if (move.Kind == PourKind.Cup) Filled[move.To]++;
-            else Jugs[move.To].Add(portion);
+            if (move.Kind == PourKind.Cup)
+            {
+                EnsurePoured();
+                int at = Filled[move.To];
+                for (int i = 0; i < count && at + i < Poured[move.To].Length; i++)
+                    Poured[move.To][at + i] = moved[i].Code;
+                Filled[move.To] += count;
+            }
+            else
+            {
+                var dst = Jugs[move.To];
+                for (int i = 0; i < count; i++) dst.Add(moved[i]);
+            }
             MovesUsed++;
             return record;
         }
 
         public void Revert(MoveRecord record)
         {
-            var portion = new Portion
+            int count = record.Portions != null && record.Portions.Length > 0 ? record.Portions.Length : 1;
+            if (record.Move.Kind == PourKind.Cup)
             {
-                Code = record.Code,
-                Id = record.PortionId,
-                Revealed = true
-            };
-            if (record.Move.Kind == PourKind.Cup) Filled[record.Move.To]--;
+                EnsurePoured();
+                int at = Filled[record.Move.To] - count;
+                if (at < 0) at = 0;
+                Filled[record.Move.To] = at;
+                for (int i = at; i < Poured[record.Move.To].Length; i++) Poured[record.Move.To][i] = '\0';
+            }
             else
             {
                 var dst = Jugs[record.Move.To];
-                dst.RemoveAt(dst.Count - 1);
+                dst.RemoveRange(dst.Count - count, count);
             }
-            Jugs[record.Move.From].Add(portion);
+            var src = Jugs[record.Move.From];
+            if (record.Portions != null && record.Portions.Length > 0)
+            {
+                for (int i = 0; i < record.Portions.Length; i++) src.Add(record.Portions[i].Clone());
+            }
+            else
+            {
+                src.Add(new Portion
+                {
+                    Code = record.Code,
+                    Id = record.PortionId,
+                    Revealed = true
+                });
+            }
             MovesUsed = record.MovesBefore;
         }
 
@@ -234,7 +339,34 @@ namespace LayerLatte
                     parts[i] = new string(chars);
                 }
             }
-            return string.Join("|", parts) + "|" + string.Join(",", Filled);
+            EnsurePoured();
+            var cups = new string[Poured.Length];
+            for (int i = 0; i < Poured.Length; i++)
+            {
+                int n = Filled[i];
+                if (n < 0) n = 0;
+                if (n > Poured[i].Length) n = Poured[i].Length;
+                cups[i] = n == 0 ? "-" : new string(Poured[i], 0, n);
+            }
+            return string.Join("|", parts) + "|" + string.Join(",", cups);
+        }
+
+        public void EnsurePoured()
+        {
+            int n = Recipe == null ? 0 : Recipe.Length;
+            if (Poured == null || Poured.Length != n) Poured = new char[n][];
+            for (int i = 0; i < n; i++)
+            {
+                int len = Recipe[i] == null ? 0 : Recipe[i].Length;
+                if (Poured[i] != null && Poured[i].Length == len) continue;
+                var slot = new char[len];
+                if (Poured[i] != null)
+                {
+                    int copy = Poured[i].Length < len ? Poured[i].Length : len;
+                    for (int k = 0; k < copy; k++) slot[k] = Poured[i][k];
+                }
+                Poured[i] = slot;
+            }
         }
 
         public bool SameStack(BoardState other)
@@ -262,6 +394,9 @@ namespace LayerLatte
             copy.Capacity = Capacity;
             copy.Filled = (int[])Filled.Clone();
             copy.Recipe = Recipe;
+            EnsurePoured();
+            copy.Poured = new char[Poured.Length][];
+            for (int i = 0; i < Poured.Length; i++) copy.Poured[i] = (char[])Poured[i].Clone();
             copy.DrinkIds = DrinkIds;
             copy.MovesUsed = MovesUsed;
             copy.MoveLimit = MoveLimit;

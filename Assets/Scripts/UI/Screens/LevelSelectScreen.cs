@@ -18,7 +18,7 @@ namespace LayerLatte
         {
             if (backClick != null) backClick.Handler = back;
             if (starLabel != null) starLabel.text = SaveService.TotalStars(App.Save).ToString();
-            int current = Mathf.Clamp(App.Save.maxUnlockedLevel, 1, 30);
+            int current = App.ContinueLevel();
             RectTransform pulse = null;
             if (chips != null)
             {
@@ -146,7 +146,7 @@ namespace LayerLatte
             content.sizeDelta = new Vector2(0f, rows * 210f + 40f);
             scroll.content = content;
             scroll.viewport = scrollRt;
-            var current = Mathf.Clamp(App.Save.maxUnlockedLevel, 1, 30);
+            var current = App.ContinueLevel();
             for (int i = 0; i < 30; i++)
             {
                 int id = i + 1;

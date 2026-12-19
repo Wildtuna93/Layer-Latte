@@ -127,15 +127,18 @@ namespace LayerLatte
             if (from == null || to == null || from.Root == null) yield break;
             float pace = reverse ? 0.55f : 1f;
             var rt = from.Root;
+            Vector3 restScale = rt.localScale;
+            Quaternion restRotation = rt.localRotation;
+            Vector2 restPivot = rt.pivot;
             Vector2 home = from.Home;
             Transform parent = rt.parent;
-            Vector2 size = rt.rect.size;
-            if (size.y < 1f) size = rt.sizeDelta;
-            Vector3 bottomHome = rt.position - parent.TransformVector(new Vector3(rt.anchoredPosition.x - home.x, rt.anchoredPosition.y - home.y, 0f));
-            Vector3 centerHome = bottomHome + parent.TransformVector(new Vector3(0f, size.y * 0.5f, 0f));
+            Vector3 homeLocal = rt.localPosition + (Vector3)(home - rt.anchoredPosition);
+            Vector3 nextPivot = PivotOffset(rt, new Vector2(0.5f, 0.5f));
+            Vector3 centerHome = parent.TransformPoint(homeLocal + nextPivot);
             from.HoldMotion();
             from.SetShadow(false);
-            PivotKeep(rt, new Vector2(0.5f, 0.5f));
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.localPosition += nextPivot;
 
             StreamRibbon ribbon = null;
             var drops = new List<Image>();
@@ -147,15 +150,18 @@ namespace LayerLatte
                 yield return MoveWorld(rt, rt.position + parent.TransformVector(new Vector3(0f, 52f, 0f)), 0.12f * pace, Tweens.OutQuad, from, to);
 
                 bool pourRight = to.Root.position.x >= rt.position.x;
+                if (!from.IsCup && (from.SpoutWorld().x > rt.position.x) != pourRight)
+                    rt.localScale = new Vector3(-restScale.x, restScale.y, restScale.z);
+                bool rightLip = from.IsCup && pourRight;
                 float angle = pourRight ? -78f : 78f;
-                Vector3 aim = to.Point01(new Vector2(0.5f, 0.96f));
+                Vector3 aim = to.MouthWorld();
                 aim += to.Root.parent.TransformVector(new Vector3(pourRight ? -8f : 8f, 34f, 0f));
-                Vector3 lipOffset = from.LipWorld(pourRight) - rt.position;
+                Vector3 lipOffset = from.LipWorld(rightLip) - rt.position;
                 Vector3 stand = aim + parent.TransformVector(new Vector3(pourRight ? -18f : 18f, 28f, 0f)) - lipOffset;
                 yield return ArcWorld(rt, stand, parent, 0.25f * pace, from, to);
 
                 from.Wobble(0.8f);
-                Vector3 startLip = from.LipWorld(pourRight);
+                Vector3 startLip = from.LipWorld(rightLip);
                 float tilt = 0f;
                 float tiltDur = 0.2f * pace;
                 while (tilt < tiltDur)
@@ -164,7 +170,7 @@ namespace LayerLatte
                     tilt += Dt();
                     float u = Tweens.OutQuad(Mathf.Clamp01(tilt / tiltDur));
                     rt.localEulerAngles = new Vector3(0f, 0f, Mathf.Lerp(0f, angle, u));
-                    Vector3 lip = from.LipWorld(pourRight);
+                    Vector3 lip = from.LipWorld(rightLip);
                     rt.position += Vector3.Lerp(startLip, aim, u) - lip;
                     from.Push();
                     to.Push();
@@ -193,7 +199,7 @@ namespace LayerLatte
                         if (AudioManager.I != null) AudioManager.I.Pour(code, Random.Range(0.92f, 1.08f));
                         gurgle = 0.14f;
                     }
-                    FollowStream(ribbon, from, to, pourRight, scroll);
+                    FollowStream(ribbon, from, to, rightLip, scroll);
                     var tint = ribbon.color;
                     tint.a = Mathf.Clamp01(flow / (0.05f * pace));
                     ribbon.color = tint;
@@ -208,8 +214,7 @@ namespace LayerLatte
                 float back = 0f;
                 float backDur = 0.25f * pace;
                 Vector3 startPos = rt.position;
-                float startRot = rt.localEulerAngles.z;
-                if (startRot > 180f) startRot -= 360f;
+                Quaternion startRotation = rt.localRotation;
                 Vector3 arcUp = parent.TransformVector(new Vector3(0f, 70f, 0f));
                 while (back < backDur)
                 {
@@ -219,11 +224,11 @@ namespace LayerLatte
                     dropLife += step;
                     float u = Tweens.InOutSine(Mathf.Clamp01(back / backDur));
                     rt.position = Bezier(startPos, centerHome, arcUp, u);
-                    rt.localEulerAngles = new Vector3(0f, 0f, Mathf.Lerp(startRot, 0f, u));
+                    rt.localRotation = Quaternion.Slerp(startRotation, restRotation, u);
                     if (ribbon != null)
                     {
                         ribbon.Cutoff = Mathf.Clamp01(back / (0.08f * pace));
-                        FollowStream(ribbon, from, to, pourRight, scroll);
+                        FollowStream(ribbon, from, to, rightLip, scroll);
                         if (ribbon.Cutoff >= 1f) ribbon.enabled = false;
                     }
                     StepDrops(drops, dropVel, fxParent, dropLife, 0.25f);
@@ -239,10 +244,11 @@ namespace LayerLatte
                     if (drops[i] != null) Release(drops[i].gameObject);
                 if (rt != null)
                 {
-                    rt.localEulerAngles = Vector3.zero;
-                    rt.localScale = Vector3.one;
-                    PivotKeep(rt, new Vector2(0.5f, 0f));
-                    rt.anchoredPosition = home;
+                    rt.localRotation = restRotation;
+                    rt.localScale = restScale;
+                    rt.pivot = restPivot;
+                    rt.localPosition = homeLocal;
+                    from.Push();
                 }
                 if (from != null) from.SetShadow(true);
             }
@@ -259,11 +265,15 @@ namespace LayerLatte
                 float s = u < 0.34f ? Mathf.Lerp(1f, 1.05f, u / 0.34f)
                     : u < 0.67f ? Mathf.Lerp(1.05f, 0.97f, (u - 0.34f) / 0.33f)
                     : Mathf.Lerp(0.97f, 1f, (u - 0.67f) / 0.33f);
-                rt.localScale = new Vector3(s, s, 1f);
+                rt.localScale = new Vector3(restScale.x * s, restScale.y * s, restScale.z);
                 from.Push();
                 yield return null;
             }
-            if (rt != null) rt.localScale = Vector3.one;
+            if (rt != null)
+            {
+                rt.localScale = restScale;
+                from.Push();
+            }
         }
 
         public static IEnumerator Refuse(VesselWidget jug)
@@ -374,10 +384,10 @@ namespace LayerLatte
             return k * k * a + 2f * k * u * c + u * u * b;
         }
 
-        static void FollowStream(StreamRibbon ribbon, VesselWidget from, VesselWidget to, bool pourRight, float scroll)
+        static void FollowStream(StreamRibbon ribbon, VesselWidget from, VesselWidget to, bool rightLip, float scroll)
         {
             if (ribbon == null) return;
-            Vector3 lip = from.LipWorld(pourRight);
+            Vector3 lip = from.LipWorld(rightLip);
             Vector3 surf = to.SurfaceWorld;
             Vector3 top = Vector3.Lerp(lip, surf, Mathf.Clamp01(ribbon.Cutoff));
             Vector3 delta = top - surf;
@@ -518,14 +528,12 @@ namespace LayerLatte
             }
         }
 
-        static void PivotKeep(RectTransform rt, Vector2 pivot)
+        static Vector3 PivotOffset(RectTransform rt, Vector2 pivot)
         {
-            if (rt == null) return;
             Vector2 size = rt.rect.size;
             if (size.x < 1f || size.y < 1f) size = rt.sizeDelta;
-            Vector2 delta = pivot - rt.pivot;
-            rt.pivot = pivot;
-            rt.anchoredPosition += new Vector2(delta.x * size.x, delta.y * size.y);
+            Vector2 offset = Vector2.Scale(pivot - rt.pivot, size);
+            return rt.localRotation * Vector3.Scale(rt.localScale, offset);
         }
 
         static void Release(GameObject go)

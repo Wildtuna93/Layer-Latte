@@ -7,6 +7,7 @@ namespace LayerLatte
     public sealed class LevelDef
     {
         public int Id;
+        public int LayoutRevision;
         public string[] Drinks;
         public List<string> Jugs = new List<string>();
         public int JugCapacity;
@@ -76,6 +77,7 @@ namespace LayerLatte
                 var obj = (Dictionary<string, object>)item;
                 var level = new LevelDef();
                 level.Id = Int(obj["id"]);
+                if (obj.TryGetValue("layoutRevision", out object revision)) level.LayoutRevision = Int(revision);
                 var guests = (List<object>)obj["guests"];
                 level.Drinks = new string[guests.Count];
                 for (int i = 0; i < guests.Count; i++)

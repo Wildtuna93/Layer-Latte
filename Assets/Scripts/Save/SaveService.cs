@@ -27,6 +27,8 @@ namespace LayerLatte
         public int to;
         public string code;
         public int portionId;
+        public string portionIds;
+        public string revealed;
         public int movesBefore;
     }
 
@@ -34,8 +36,10 @@ namespace LayerLatte
     public class Party
     {
         public int levelId;
+        public int layoutRevision;
         public JugSave[] jugs;
         public int[] filled;
+        public string[] poured;
         public int movesUsed;
         public int undo;
         public int hint;
@@ -46,9 +50,16 @@ namespace LayerLatte
     }
 
     [Serializable]
+    public sealed class AudioVolumes
+    {
+        public float music = 0.5f;
+        public float effects = 1f;
+    }
+
+    [Serializable]
     public class SaveData
     {
-        public int maxUnlockedLevel = 1;
+        public int maxUnlockedLevel = 30;
         public int[] stars = new int[30];
         public int[] bestMoves = new int[30];
         public int drinksServed;
@@ -56,12 +67,16 @@ namespace LayerLatte
         public List<DrinkCount> drinkCounts = new List<DrinkCount>();
         public bool music = true;
         public bool sounds = true;
+        public AudioVolumes audioVolumes = new AudioVolumes();
         public bool vibration = true;
         public bool showMoves;
         public bool tutorialDone;
         public List<string> coachMarksShown = new List<string>();
         public List<string> recipesSeen = new List<string>();
         public Party current;
+        public int endlessBest;
+        public int shiftBest;
+        public int endlessGames;
     }
 
     public static class SaveService
@@ -75,11 +90,15 @@ namespace LayerLatte
                 if (!PlayerPrefs.HasKey(Key)) return Fresh();
                 var data = JsonUtility.FromJson<SaveData>(PlayerPrefs.GetString(Key));
                 if (data == null || data.stars == null || data.stars.Length != 30) return Fresh();
+                if (data.audioVolumes == null) data.audioVolumes = new AudioVolumes();
+                data.audioVolumes.music = Mathf.Clamp01(data.audioVolumes.music);
+                data.audioVolumes.effects = Mathf.Clamp01(data.audioVolumes.effects);
                 if (data.bestMoves == null || data.bestMoves.Length != 30) data.bestMoves = new int[30];
                 if (data.drinkCounts == null) data.drinkCounts = new List<DrinkCount>();
                 if (data.coachMarksShown == null) data.coachMarksShown = new List<string>();
                 if (data.recipesSeen == null) data.recipesSeen = new List<string>();
-                if (data.maxUnlockedLevel < 1) data.maxUnlockedLevel = 1;
+                if (data.maxUnlockedLevel < 30) data.maxUnlockedLevel = 30;
+                if (data.current != null && data.current.levelId < 1) data.current = null;
                 return data;
             }
             catch (Exception)

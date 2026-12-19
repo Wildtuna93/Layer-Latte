@@ -59,6 +59,8 @@ namespace LayerLatte
         public const string MoreSoon = "More levels coming soon!";
         public const string Oops = "Oops! Order failed";
         public const string SoClose = "So close! Try again?";
+        public const string WrongDrink = "The drink doesn't match the order.";
+        public const string TooManyLayers = "Too many matching layers would pour at once.";
         public const string TryAgain = "Try Again";
         public const string TipEmpty = "Tip: keep one jug empty as long as you can.";
         public const string TipCheck = "Tip: check what every guest needs before pouring.";
@@ -91,7 +93,11 @@ namespace LayerLatte
 
         public static readonly string[] Tips = { TipEmpty, TipCheck, TipHint };
 
-        public static readonly string[] GuestNames = { "Emma", "Jack", "Rose", "Leo", "Maya", "Oliver" };
+        public static readonly string[] GuestNames =
+        {
+            "Emma", "Jack", "Rose", "Leo", "Maya", "Oliver",
+            "Hiro", "Sofia", "Arthur", "Zara", "Omar", "Lily"
+        };
 
         public static string Level(int n) { return "Level " + n; }
         public static string StarsOf() { return ""; }
@@ -134,6 +140,21 @@ namespace LayerLatte
                 default: return id;
             }
         }
+
+        // Endless mode
+        public const string EndlessTitle = "Endless";
+        public const string Endless = "Endless";
+        public const string TimedShift = "Shift";
+        public const string ShiftDuration = "2 min";
+        public const string ShiftTimeUp = "Time’s up!";
+        public const string ShiftJugsRestocked = "Jugs restocked";
+        public static string ShiftOrdersServed(int count) { return count == 1 ? "1 order served" : count + " orders served"; }
+        public const string NewRecord = "New record!";
+        public const string ShiftOver = "Shift over!";
+        public static string ScoreLabel(int score) { return "Score " + score; }
+        public static string BestLabel(int best) { return "Best " + best; }
+        public static string ComboLabel(float mult) { return "Combo x" + mult.ToString("0.#"); }
+        public static string TiredOfWaiting(string name) { return name + " got tired of waiting"; }
     }
 
     public static class Icons
@@ -160,5 +181,6 @@ namespace LayerLatte
         public const string Touch = "\uE913";
         public const string Undo = "\uE166";
         public const string AddBox = "\uE146";
+
     }
 }

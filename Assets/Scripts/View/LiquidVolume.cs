@@ -5,6 +5,7 @@ namespace LayerLatte
     public struct LiquidPoly
     {
         public Vector2 A, B, C, D, E, F, G, H;
+        Vector2 ninth; // Clipping an eight-point profile can add one intersection vertex.
         public int Count;
 
         public Vector2 Get(int i)
@@ -18,7 +19,8 @@ namespace LayerLatte
                 case 4: return E;
                 case 5: return F;
                 case 6: return G;
-                default: return H;
+                case 7: return H;
+                default: return ninth;
             }
         }
 
@@ -33,7 +35,8 @@ namespace LayerLatte
                 case 4: E = v; break;
                 case 5: F = v; break;
                 case 6: G = v; break;
-                default: H = v; break;
+                case 7: H = v; break;
+                case 8: ninth = v; break;
             }
         }
 
@@ -41,7 +44,7 @@ namespace LayerLatte
 
         public void Add(Vector2 v)
         {
-            if (Count >= 8) return;
+            if (Count >= 9) return;
             Set(Count, v);
             Count++;
         }

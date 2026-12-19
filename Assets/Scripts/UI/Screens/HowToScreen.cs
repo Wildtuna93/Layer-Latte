@@ -24,9 +24,163 @@ namespace LayerLatte
             if (gotClick != null) gotClick.Handler = close;
             if (leftClick != null) leftClick.Handler = () => Step(-1);
             if (rightClick != null) rightClick.Handler = () => Step(1);
-            if (body != null) Step(0);
+            page = 0;
             StopAllCoroutines();
-            if (demoCup != null) StartCoroutine(Loop(demoCup));
+            if (body != null) Step(0);
+            else if (demoCup != null) StartCoroutine(Loop(demoCup));
+        }
+
+        // Illustrations live in the scene under Card/Page 1..4 so they can be arranged by hand.
+        // If no page objects exist, the old single demo cup is used.
+        GameObject PageArt(int index)
+        {
+            var card = transform.Find("Card");
+            if (card == null) return null;
+            var art = card.Find("Page " + (index + 1));
+            return art != null ? art.gameObject : null;
+        }
+
+        bool HasPageArt { get { return PageArt(0) != null; } }
+
+        void ShowPageArt(int index)
+        {
+            if (!HasPageArt)
+            {
+                if (demoCup != null) StartCoroutine(Loop(demoCup));
+                return;
+            }
+            if (demoCup != null) demoCup.gameObject.SetActive(false);
+            for (int i = 0; i < pages.Length; i++)
+            {
+                var go = PageArt(i);
+                if (go != null) go.SetActive(i == index);
+            }
+            var active = PageArt(index);
+            if (active == null) return;
+            if (index == 0) StartCoroutine(PageOrder(active.transform));
+            else if (index == 1) StartCoroutine(PagePour(active.transform));
+            else if (index == 2) StartCoroutine(PageJugToJug(active.transform));
+            else StartCoroutine(PageStars(active.transform));
+        }
+
+        static T Find<T>(Transform root, string name) where T : Component
+        {
+            var t = root.Find(name);
+            return t != null ? t.GetComponent<T>() : null;
+        }
+
+        static List<Portion> Stack(string codes)
+        {
+            var list = new List<Portion>();
+            for (int i = 0; i < codes.Length; i++) list.Add(new Portion { Code = codes[i], Id = i, Revealed = true });
+            return list;
+        }
+
+        IEnumerator Ticking(float seconds, params VesselWidget[] vessels)
+        {
+            yield return new WaitForSecondsRealtime(seconds);
+        }
+
+        // Liquids wobble/settle every frame, same as on the game screen.
+        void Update()
+        {
+            var art = PageArt(page);
+            if (art == null || !art.activeInHierarchy) return;
+            float dt = Time.unscaledDeltaTime;
+            var vessels = art.GetComponentsInChildren<VesselWidget>();
+            for (int i = 0; i < vessels.Length; i++) vessels[i].Tick(dt);
+        }
+
+        // Page 1: the guest's order card and the cup filling up layer by layer.
+        IEnumerator PageOrder(Transform art)
+        {
+            var guest = art.GetComponentInChildren<GuestCard>(true);
+            var cup = Find<VesselWidget>(art, "Cup");
+            var recipe = App.Catalog.Recipes["latte"];
+            if (guest != null) guest.Present(0, "latte", recipe, 0f);
+            int filled = 0;
+            while (true)
+            {
+                if (cup != null) { cup.ShowCup(recipe, filled, false); cup.Kick(6f); }
+                if (guest != null) guest.Refresh(filled, filled >= recipe.Length);
+                yield return Ticking(filled >= recipe.Length ? 1.4f : 0.8f, cup);
+                filled = filled >= recipe.Length ? 0 : filled + 1;
+                if (filled == 0 && guest != null) guest.Present(0, "latte", recipe, 0f);
+            }
+        }
+
+        // Page 2: tap a jug, then a glass - the same pour animation as in the game.
+        IEnumerator PagePour(Transform art)
+        {
+            var jug = Find<VesselWidget>(art, "Jug");
+            var cup = Find<VesselWidget>(art, "Cup");
+            if (jug == null || cup == null) yield break;
+            var recipe = App.Catalog.Recipes["latte"];
+            jug.Home = jug.Root.anchoredPosition;
+            cup.Home = cup.Root.anchoredPosition;
+            while (true)
+            {
+                jug.ShowJug(Stack("M"), 4);
+                cup.ShowCup(recipe, 1, false);
+                yield return Ticking(0.7f);
+                jug.SetSelected(true);
+                yield return Ticking(0.5f);
+                var srcBefore = jug.CopyBands();
+                var dstBefore = cup.CopyBands();
+                yield return PourAnimator.Play(jug, cup, srcBefore, VesselWidget.None, dstBefore, VesselWidget.CupBands(recipe, 2), 'M', false, (RectTransform)art);
+                jug.SetSelected(false);
+                yield return Ticking(1.4f);
+            }
+        }
+
+        // Page 3: pour between jugs onto the same ingredient.
+        IEnumerator PageJugToJug(Transform art)
+        {
+            var from = Find<VesselWidget>(art, "Jug A");
+            var to = Find<VesselWidget>(art, "Jug B");
+            if (from == null || to == null) yield break;
+            from.Home = from.Root.anchoredPosition;
+            to.Home = to.Root.anchoredPosition;
+            while (true)
+            {
+                from.ShowJug(Stack("ME"), 4);
+                to.ShowJug(Stack("SE"), 4);
+                yield return Ticking(0.7f);
+                from.SetSelected(true);
+                yield return Ticking(0.5f);
+                var srcBefore = from.CopyBands();
+                var dstBefore = to.CopyBands();
+                yield return PourAnimator.Play(from, to, srcBefore, VesselWidget.JugBands(Stack("M"), 4), dstBefore, VesselWidget.JugBands(Stack("SEE"), 4), 'E', false, (RectTransform)art);
+                from.SetSelected(false);
+                yield return Ticking(1.4f);
+            }
+        }
+
+        // Page 4: serve everyone - stars pop in.
+        IEnumerator PageStars(Transform art)
+        {
+            var cup = Find<VesselWidget>(art, "Cup");
+            var stars = new List<RectTransform>();
+            for (int i = 0; i < art.childCount; i++) if (art.GetChild(i).name.StartsWith("Star")) stars.Add((RectTransform)art.GetChild(i));
+            var recipe = App.Catalog.Recipes["latte"];
+            while (true)
+            {
+                if (cup != null) cup.ShowCup(recipe, recipe.Length, false);
+                for (int i = 0; i < stars.Count; i++) stars[i].localScale = Vector3.zero;
+                yield return Ticking(0.4f, cup);
+                for (int i = 0; i < stars.Count; i++)
+                {
+                    float t = 0f;
+                    while (t < 0.3f)
+                    {
+                        t += Time.unscaledDeltaTime;
+                        float s = Tweens.OutBack(Mathf.Clamp01(t / 0.3f));
+                        stars[i].localScale = new Vector3(s, s, 1f);
+                        yield return null;
+                    }
+                }
+                yield return Ticking(1.6f, cup);
+            }
         }
 
 #if UNITY_EDITOR
@@ -114,6 +268,8 @@ namespace LayerLatte
         {
             page = (page + dir + pages.Length) % pages.Length;
             body.text = pages[page];
+            StopAllCoroutines();
+            ShowPageArt(page);
             var marks = new string[pages.Length];
             for (int i = 0; i < marks.Length; i++) marks[i] = i == page ? "●" : "○";
             dots.text = string.Join(" ", marks);

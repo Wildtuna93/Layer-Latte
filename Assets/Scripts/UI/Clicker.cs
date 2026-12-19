@@ -15,7 +15,7 @@ namespace LayerLatte
             if (!Interactable) return;
             baseScale = transform.localScale;
             transform.localScale = baseScale * 0.94f;
-            AudioManager.I.Click();
+            if (AudioManager.I != null) AudioManager.I.Click();
             Haptics.Pulse(10);
         }
 

@@ -1,13 +1,14 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace LayerLatte
 {
-    public class GameScreen : MonoBehaviour
+    public partial class GameScreen : MonoBehaviour
     {
         public Action RequestMenu;
         public Action RequestLevels;
@@ -41,21 +42,42 @@ namespace LayerLatte
         [SerializeField] RectTransform boosterBand;
         [SerializeField] Image stream;
         [SerializeField] RectTransform banner;
+        [SerializeField] RectTransform bannerStart;
+        [SerializeField] RectTransform bannerEnd;
         [SerializeField] TMP_Text[] boosterCounts;
         [SerializeField] Image[] boosterLocks;
         [SerializeField] Clicker[] boosterClicks;
         [SerializeField] TMP_Text[] boosterLabels;
-        [SerializeField] Image stepsIcon;
         [SerializeField] RectTransform pauseButton;
         [SerializeField] Clicker backdropClick;
         [SerializeField] Clicker pauseClick;
         [SerializeField] Clicker pourDemoClick;
         [SerializeField] VesselWidget jugPrefab;
         [SerializeField] VesselWidget cupPrefab;
+        public VesselWidget CupPrefab { get { return cupPrefab; } }
+        // Big (5-layer) drinks are served in a jar with a handle.
+        [SerializeField] VesselWidget xlCupPrefab;
+        public VesselWidget XlCupPrefab { get { return xlCupPrefab; } }
         [SerializeField] GuestCard guestPrefab;
         [SerializeField] RectTransform[] guestSlots;
         [SerializeField] RectTransform[] jugSlots;
+        [SerializeField] RectTransform soloGuestSlot;
+        [SerializeField] RectTransform[] pairedGuestSlots;
+        [SerializeField] RectTransform[] tripleGuestSlots;
+        [SerializeField] GuestCardMount[] guestCardMounts;
+
+        [Serializable]
+        struct GuestCardMount
+        {
+            public RectTransform slot;
+            public RectTransform order;
+        }
+
+        [SerializeField] RectTransform[] singleJugRow;
+        [SerializeField] RectTransform[] rearJugRow;
+        [SerializeField] RectTransform[] frontJugRow;
         int roundId;
+        const int GuidedLevelLimit = 5;
         bool resolving;
         int nextPortionVisual;
         readonly HashSet<int> lockedJugs = new HashSet<int>();
@@ -88,6 +110,12 @@ namespace LayerLatte
 
         public void Begin(LevelDef def, Party party)
         {
+            AudioManager.I?.ResumeMusicAfterLoss();
+            if (!startingEndless)
+            {
+                endless = false;
+                timedShift = false;
+            }
             level = def;
             history.Clear();
             selected = -1;
@@ -106,11 +134,15 @@ namespace LayerLatte
             PourAnimator.ClearStrays();
             StopAllCoroutines();
             gameObject.SetActive(true);
-            if (party == null) Fresh(def);
+            if (party == null || party.layoutRevision != def.LayoutRevision) Fresh(def);
             else Restore(party);
             BuildPeople();
             RefreshAll();
-            levelLabel.text = Strings.Level(def.Id);
+            if (levelLabel != null)
+            {
+                levelLabel.text = Strings.Level(def.Id);
+                levelLabel.color = Palette.Text;
+            }
             StartCoroutine(Intro());
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
         }
@@ -143,6 +175,13 @@ namespace LayerLatte
                 board.Jugs.Add(stack);
             }
             board.Filled = (int[])party.filled.Clone();
+            board.EnsurePoured();
+            for (int i = 0; i < board.Recipe.Length; i++)
+            {
+                string codes = party.poured != null && i < party.poured.Length ? party.poured[i] : null;
+                for (int k = 0; k < board.Filled[i] && k < board.Poured[i].Length; k++)
+                    board.Poured[i][k] = !string.IsNullOrEmpty(codes) && k < codes.Length ? codes[k] : board.Recipe[i][k];
+            }
             board.MovesUsed = party.movesUsed;
             board.ExtraMovesTaken = party.extraMoves == 1;
             undoCharges = party.undo;
@@ -159,10 +198,16 @@ namespace LayerLatte
                         Code = string.IsNullOrEmpty(m.code) ? 'E' : m.code[0],
                         PortionId = m.portionId,
                         MovesBefore = m.movesBefore,
-                        Revealed = true
+                        Revealed = true,
+                        Portions = RestoredPortions(m)
                     });
                 }
             }
+        }
+
+        internal static int GuestForLevel(int levelId, int slot)
+        {
+            return (levelId - 1 + slot) % Strings.GuestNames.Length;
         }
 
         void BuildPeople()
@@ -175,20 +220,17 @@ namespace LayerLatte
             int count = board.DrinkIds.Length;
             guests = new GuestCard[count];
             cups = new VesselWidget[count];
-            for (int i = 0; i < guestSlots.Length; i++)
+            var slots = PickGuestSlots(count);
+            SetSpawnSlots(AllGuestSlots(), slots, ClearGuestSpawn);
+            for (int i = 0; i < slots.Length; i++)
             {
-                ClearSpawn(guestSlots[i]);
-                guestSlots[i].gameObject.SetActive(i < count);
-            }
-            for (int i = 0; i < count && i < guestSlots.Length; i++)
-            {
-                var card = Instantiate(guestPrefab, guestSlots[i]);
-                int guestIndex = (level.Id - 1 + i) % 6;
+                var card = Instantiate(guestPrefab, CardMountFor(slots[i]));
+                int guestIndex = GuestForLevel(level.Id, i);
                 int captured = i;
                 card.Present(guestIndex, board.DrinkIds[i], board.Recipe[i], i * 0.7f);
                 card.Tap = () => OnCup(captured);
                 guests[i] = card;
-                var cup = Instantiate(cupPrefab, guestSlots[i]);
+                var cup = Instantiate(board.Recipe[i].Length >= 5 && xlCupPrefab != null ? xlCupPrefab : cupPrefab, slots[i]);
                 cup.Index = i;
                 cup.Home = cup.Root.anchoredPosition;
                 cup.OnTap = widget => OnCup(widget.Index);
@@ -201,14 +243,12 @@ namespace LayerLatte
         {
             int n = board.Jugs.Count;
             jugs = new VesselWidget[n];
-            for (int i = 0; i < jugSlots.Length; i++)
+            var slots = PickJugSlots(n);
+            SetSpawnSlots(AllJugSlots(), slots, ClearSpawn);
+            Canvas.ForceUpdateCanvases();
+            for (int i = 0; i < slots.Length; i++)
             {
-                ClearSpawn(jugSlots[i]);
-                jugSlots[i].gameObject.SetActive(i < n);
-            }
-            for (int i = 0; i < n && i < jugSlots.Length; i++)
-            {
-                var jug = Instantiate(jugPrefab, jugSlots[i]);
+                var jug = Instantiate(jugPrefab, slots[i]);
                 jug.Index = i;
                 jug.Home = jug.Root.anchoredPosition;
                 jug.OnTap = OnJug;
@@ -216,10 +256,93 @@ namespace LayerLatte
             }
         }
 
+        internal IEnumerable<RectTransform> AllGuestSlots()
+        {
+            return SlotsOrEmpty(guestSlots).Concat(SlotsOrEmpty(pairedGuestSlots))
+                .Concat(SlotsOrEmpty(tripleGuestSlots)).Append(soloGuestSlot).Where(slot => slot != null);
+        }
+
+        internal IEnumerable<RectTransform> AllJugSlots()
+        {
+            return SlotsOrEmpty(jugSlots).Concat(SlotsOrEmpty(singleJugRow))
+                .Concat(SlotsOrEmpty(rearJugRow)).Concat(SlotsOrEmpty(frontJugRow))
+                .Where(slot => slot != null);
+        }
+
+        internal RectTransform[] PickGuestSlots(int count)
+        {
+            if (count == 1 && soloGuestSlot != null) return new[] { soloGuestSlot };
+            if (count == 2 && pairedGuestSlots != null && pairedGuestSlots.Length == 2
+                && pairedGuestSlots.All(slot => slot != null)) return pairedGuestSlots;
+            if (count == 3 && tripleGuestSlots != null && tripleGuestSlots.Length == 3
+                && tripleGuestSlots.All(slot => slot != null)) return tripleGuestSlots;
+            return CenteredSlots(guestSlots, count);
+        }
+
+        internal RectTransform[] PickJugSlots(int count)
+        {
+            if (singleJugRow != null && count <= singleJugRow.Length
+                && singleJugRow.Take(count).All(slot => slot != null))
+                return singleJugRow.Take(count).ToArray();
+
+            int rearCount = (count + 1) / 2;
+            int frontCount = count - rearCount;
+            if (rearJugRow != null && frontJugRow != null && rearCount <= rearJugRow.Length
+                && frontCount <= frontJugRow.Length)
+            {
+                var twoRows = rearJugRow.Take(rearCount).Concat(frontJugRow.Take(frontCount)).ToArray();
+                if (twoRows.All(slot => slot != null)) return twoRows;
+            }
+            return CenteredSlots(jugSlots, count);
+        }
+
+        internal static void SetSpawnSlots(IEnumerable<RectTransform> allSlots, RectTransform[] chosen,
+            Action<RectTransform> clear = null)
+        {
+            foreach (var slot in allSlots)
+            {
+                if (slot == null) continue;
+                clear?.Invoke(slot);
+                slot.gameObject.SetActive(Array.IndexOf(chosen, slot) >= 0);
+            }
+        }
+
+        static RectTransform[] CenteredSlots(RectTransform[] slots, int count)
+        {
+            var available = SlotsOrEmpty(slots).Where(slot => slot != null).ToArray();
+            int start = Math.Max(0, (available.Length - count) / 2);
+            return available.Skip(start).Take(count).ToArray();
+        }
+
+        static RectTransform[] SlotsOrEmpty(RectTransform[] slots)
+        {
+            return slots ?? Array.Empty<RectTransform>();
+        }
+
+        internal RectTransform CardMountFor(RectTransform slot)
+        {
+            if (guestCardMounts != null)
+                foreach (var mount in guestCardMounts)
+                    if (mount.slot == slot && mount.order != null) return mount.order;
+            return slot;
+        }
+
+        void ClearGuestSpawn(RectTransform slot)
+        {
+            ClearSpawn(slot);
+            var order = CardMountFor(slot);
+            if (order != slot) ClearSpawn(order);
+        }
+
         static void ClearSpawn(RectTransform slot)
         {
             if (slot == null) return;
-            for (int i = slot.childCount - 1; i >= 0; i--) Destroy(slot.GetChild(i).gameObject);
+            for (int i = slot.childCount - 1; i >= 0; i--)
+            {
+                var child = slot.GetChild(i).gameObject;
+                if (child.GetComponent<VesselWidget>() != null || child.GetComponent<GuestCard>() != null)
+                    Destroy(child);
+            }
         }
 
 #if UNITY_EDITOR
@@ -229,14 +352,13 @@ namespace LayerLatte
             cupBand = Named("Cups");
             jugBand = Named("Jugs");
             boosterBand = Named("Boosters");
-            var title = transform.Find("Title");
-            if (title != null) levelLabel = title.GetComponentInChildren<TMP_Text>(true);
+
             var moves = transform.Find("Moves");
             if (moves != null)
             {
                 movesPlate = moves.GetComponent<Image>();
                 var steps = moves.Find("Steps");
-                if (steps != null) stepsIcon = steps.GetComponent<Image>();
+                if (steps != null) steps.gameObject.SetActive(false);
                 movesLabel = moves.GetComponentInChildren<TMP_Text>(true);
                 var stars = new List<Image>();
                 for (int i = 0; i < moves.childCount; i++)
@@ -246,6 +368,7 @@ namespace LayerLatte
             var streamTransform = transform.Find("Stream");
             if (streamTransform != null) stream = streamTransform.GetComponent<Image>();
             banner = Named("Banner");
+            if (banner != null) levelLabel = banner.GetComponentInChildren<TMP_Text>(true);
             var backdrop = transform.Find("Backdrop");
             if (backdrop != null) backdropClick = backdrop.GetComponent<Clicker>();
             for (int i = 0; i < transform.childCount; i++)
@@ -321,16 +444,16 @@ namespace LayerLatte
             for (int i = 0; i < cups.Length; i++)
             {
                 if (lockedCups.Contains(i)) continue;
-                cups[i].ShowCup(board.Recipe[i], board.Filled[i], board.Recipe[i].Length >= 5);
-                bool dot = selected >= 0 && ShowDots() && board.CanPourCup(selected, i);
+                cups[i].ShowCup(board.Recipe[i], board.Poured[i], board.Filled[i], board.Recipe[i].Length >= 5);
+                bool dot = selected >= 0 && (GuidedLevel || App.Save.showMoves) && board.CanPourCup(selected, i);
                 cups[i].SetDot(dot);
-                guests[i].Refresh(board.Filled[i], board.Filled[i] >= board.Recipe[i].Length);
+                guests[i].Refresh(board.Poured[i], board.Filled[i], board.CupDone(i));
+                cups[i].SetGarnish(board.CupDone(i), board.DrinkIds[i]);
             }
             movesLabel.text = "Moves " + Mathf.Max(0, board.MovesLeft);
             bool low = board.MovesLeft <= 3;
             movesPlate.color = low ? Palette.Danger : new Color(1f, 0.965f, 0.91f, 0.96f);
             movesLabel.color = low ? Color.white : Palette.Text;
-            if (stepsIcon != null) stepsIcon.color = low ? Color.white : Palette.Text;
             int stars = board.ForecastStars();
             for (int i = 0; i < forecast.Length; i++)
             {
@@ -342,8 +465,11 @@ namespace LayerLatte
                 }
                 else forecast[i].color = on ? Palette.Caramel : new Color(0.48f, 0.35f, 0.27f, 0.35f);
             }
+            if (endless) EndlessHud();
             RefreshBoosters();
         }
+
+        bool GuidedLevel => level.Id <= GuidedLevelLimit;
 
         bool ShowDots()
         {
@@ -372,15 +498,40 @@ namespace LayerLatte
         IEnumerator Intro()
         {
             busy = true;
-            var text = banner.GetComponentInChildren<TMP_Text>();
-            text.text = Strings.Level(level.Id);
-            banner.gameObject.SetActive(true);
-            banner.localScale = Vector3.one * 0.8f;
-            yield return Tweens.Scale(banner, 1f, 0.3f, true, Tweens.OutBack);
-            yield return new WaitForSecondsRealtime(0.7f);
-            banner.gameObject.SetActive(false);
-            AudioManager.I.Play(Synth.Whoosh);
+            if (banner != null && bannerStart != null && bannerEnd != null)
+            {
+                banner.position = bannerStart.position;
+                banner.gameObject.SetActive(true);
+                banner.SetAsLastSibling();
+                yield return new WaitForSecondsRealtime(0.32f);
+                AudioManager.I.Play(Synth.Whoosh);
+                const float duration = 0.42f;
+                float elapsed = 0f;
+                while (elapsed < duration)
+                {
+                    float progress = Mathf.Clamp01(elapsed / duration);
+                    banner.position = Vector3.Lerp(bannerStart.position, bannerEnd.position, Tweens.InOutSine(progress));
+                    yield return null;
+                    elapsed += Time.unscaledDeltaTime;
+                }
+                banner.position = bannerEnd.position;
+            }
+            else if (banner != null)
+            {
+                var label = banner.GetComponentInChildren<TMP_Text>(true);
+                if (label != null) label.text = Strings.Level(level.Id);
+                banner.gameObject.SetActive(true);
+                yield return new WaitForSecondsRealtime(0.7f);
+                banner.gameObject.SetActive(false);
+                AudioManager.I.Play(Synth.Whoosh);
+            }
             busy = false;
+            shiftClockReady = timedShift;
+            if (board.OrderFailed())
+            {
+                Lose(Strings.WrongDrink);
+                yield break;
+            }
             if (tutorial) ShowTutorial();
             else ShowCoach();
             Remember();
@@ -494,18 +645,21 @@ namespace LayerLatte
             if (board != null && board.IsWin) return;
             if (lockedCups.Contains(index)) return;
             if (selected >= 0 && lockedJugs.Contains(selected)) return;
-            if (tutorial && selected < 0) return;
-            if (tutorial && (tutorialStep < 2 || index != 0)) return;
+            if (tutorial && (selected < 0 || index != 0)) return;
             if (selected < 0)
             {
                 ShellToast(Strings.PickJug);
                 return;
             }
-            if (board.CanPourCup(selected, index)) StartCoroutine(Pour(new PourMove(selected, PourKind.Cup, index)));
+            if (board.CanPourCup(selected, index, requireRecipe: GuidedLevel || timedShift))
+                StartCoroutine(Pour(new PourMove(selected, PourKind.Cup, index)));
             else
             {
-                string name = Strings.GuestNames[(level.Id - 1 + index) % 6];
-                ShellToast(board.CupRefusal(selected, index, name));
+                int guestIndex = endless ? faces[index] : GuestForLevel(level.Id, index);
+                string name = Strings.GuestNames[guestIndex];
+                string reason = board.CupRefusal(selected, index, name);
+                if (timedShift && board.CanPourCup(selected, index, requireRecipe: false)) PenalizeShift(reason);
+                else ShellToast(reason);
                 AudioManager.I.Play(Synth.Nope, 0.7f);
                 Haptics.Pulse(30);
                 StartCoroutine(RefuseThen(jugs[selected], -1, false));
@@ -522,6 +676,7 @@ namespace LayerLatte
         void Select(int index)
         {
             selected = index;
+            idle = 0f;
             hint = null;
             AudioManager.I.Play(Synth.Pick);
             Haptics.Pulse(10);
@@ -545,6 +700,7 @@ namespace LayerLatte
         IEnumerator Lift(VesselWidget widget, Vector2 to)
         {
             if (widget == null || widget.Root == null) yield break;
+            widget.HoldMotion();
             int token = widget.Motion;
             var rt = widget.Root;
             Vector2 from = rt.anchoredPosition;
@@ -605,32 +761,38 @@ namespace LayerLatte
             lockedJugs.Add(move.From);
             if (cup) lockedCups.Add(move.To);
             else lockedJugs.Add(move.To);
+            from.SetDot(false);
+            to.SetDot(false);
             var srcBefore = from.CopyBands();
             var dstBefore = to.CopyBands();
             char code = board.Jugs[move.From][board.Jugs[move.From].Count - 1].Code;
             var record = board.Commit(move);
+            bool wrongDrink = cup && board.OrderFailed();
+            if (wrongDrink) busy = true;
             history.Add(record);
-            if (cup) layersThisAttempt++;
+            if (cup) layersThisAttempt += record.Portions != null ? record.Portions.Length : 1;
             var srcAfter = VesselWidget.JugBands(board.Jugs[move.From], board.Capacity);
             var dstAfter = cup
-                ? VesselWidget.CupBands(board.Recipe[move.To], board.Filled[move.To])
+                ? VesselWidget.CupBands(board.Recipe[move.To], board.Poured[move.To], board.Filled[move.To])
                 : VesselWidget.JugBands(board.Jugs[move.To], board.Capacity);
-            bool served = cup && board.Filled[move.To] >= board.Recipe[move.To].Length;
+            bool served = cup && board.CupDone(move.To);
             selected = -1;
             from.SetSelected(false);
+            RefreshAll();
             try
             {
                 yield return PourAnimator.Play(from, to, srcBefore, srcAfter, dstBefore, dstAfter, code, false, (RectTransform)transform);
-                if (round == roundId && cup)
+                if (round == roundId && active && cup)
                 {
                     if (served)
                     {
                         AudioManager.I.Play(Synth.Serve);
                         Haptics.Pulse(40);
                         guests[move.To].Celebrate();
+                        if (endless) StartCoroutine(EndlessServe(move.To));
                         yield return PourAnimator.Celebrate(to, (RectTransform)transform);
                     }
-                    else AudioManager.I.Play(Synth.Ticks[Mathf.Clamp(board.Filled[move.To] - 1, 0, Synth.Ticks.Length - 1)]);
+                    else if (!wrongDrink) AudioManager.I.Play(Synth.Ticks[Mathf.Clamp(board.Filled[move.To] - 1, 0, Synth.Ticks.Length - 1)]);
                 }
             }
             finally
@@ -642,19 +804,26 @@ namespace LayerLatte
                     else lockedJugs.Remove(move.To);
                 }
             }
-            if (round != roundId) yield break;
+            if (round != roundId || !active) yield break;
             idle = 0f;
             RefreshAll();
+            if (wrongDrink)
+            {
+                Lose(Strings.WrongDrink);
+                yield break;
+            }
             Remember();
             if (lockedJugs.Count == 0 && lockedCups.Count == 0) FinishTurn();
         }
 
         void FinishTurn()
         {
+            if (endless) { EndlessFinishTurn(); return; }
             if (board.IsWin) StartCoroutine(Win());
+            else if (board.OrderFailed()) Lose(Strings.WrongDrink);
             else if (board.OutOfMoves) OfferMoves();
             else if (!board.HasAnyMove()) Deadlock();
-            else if (tutorial) { tutorialStep = 2; ShowTutorial(); }
+            else if (tutorial) ShowTutorial();
         }
 
         void ShowStream(VesselWidget from, RectTransform target, char code)
@@ -791,25 +960,38 @@ namespace LayerLatte
 
         void Deadlock()
         {
+            if (timedShift)
+            {
+                RestockShiftJugs();
+                return;
+            }
             var buttons = new List<PopupButton>();
             if (level.Id >= 2 && undoCharges > 0)
                 buttons.Add(new PopupButton { Label = Strings.Undo, Primary = false, Handler = () => { ShellHide(); DoUndo(); } });
             if (level.Id >= 11 && extraCharges > 0)
                 buttons.Add(new PopupButton { Label = Strings.ExtraJug, Primary = false, Handler = () => { ShellHide(); DoExtra(); } });
+            if (buttons.Count == 0) AudioManager.I.SlowMusicOnLoss();
             buttons.Add(new PopupButton { Label = Strings.Restart, Primary = true, Handler = () => { ShellHide(); RestartNow(); } });
             ShellPopup(Strings.NoMoves, Strings.Blocked, RestartNow, buttons.ToArray());
         }
 
         void Lose()
         {
+            string tip = Strings.Tips[UnityEngine.Random.Range(0, Strings.Tips.Length)];
+            Lose(Strings.SoClose + "\n" + tip);
+        }
+
+        void Lose(string body)
+        {
+            if (endless) { EndlessOver(body); return; }
             ShellHide();
             App.Save.current = null;
             App.Persist();
             active = false;
+            AudioManager.I.SlowMusicOnLoss();
             AudioManager.I.Play(Synth.Lose);
-            string tip = Strings.Tips[UnityEngine.Random.Range(0, Strings.Tips.Length)];
             Popup.PendingArt = Sprites.LoseSpill;
-            ShellPopup(Strings.Oops, Strings.SoClose + "\n" + tip, () => { if (RequestLevels != null) RequestLevels(); },
+            ShellPopup(Strings.Oops, body, () => { if (RequestLevels != null) RequestLevels(); },
                 new PopupButton { Label = Strings.TryAgain, Primary = true, Handler = () => { ShellHide(); RestartNow(); } },
                 new PopupButton { Label = Strings.Levels, Primary = false, Handler = () => { ShellHide(); if (RequestLevels != null) RequestLevels(); } });
         }
@@ -830,8 +1012,14 @@ namespace LayerLatte
             }
             var record = history[history.Count - 1];
             history.RemoveAt(history.Count - 1);
-            if (record.Move.Kind == PourKind.Cup && layersThisAttempt > 0) layersThisAttempt--;
+            if (record.Move.Kind == PourKind.Cup && layersThisAttempt > 0)
+            {
+                int poured = record.Portions != null ? record.Portions.Length : 1;
+                layersThisAttempt -= poured;
+                if (layersThisAttempt < 0) layersThisAttempt = 0;
+            }
             undoCharges--;
+            if (endless) EndlessPenalty();
             selected = -1;
             hint = null;
             AudioManager.I.Play(Synth.Rewind);
@@ -852,12 +1040,14 @@ namespace LayerLatte
             lockedJugs.Add(move.From);
             if (cup) lockedCups.Add(move.To);
             else lockedJugs.Add(move.To);
+            from.SetDot(false);
+            to.SetDot(false);
             var srcBefore = from.CopyBands();
             var dstBefore = to.CopyBands();
             board.Revert(record);
             var srcAfter = VesselWidget.JugBands(board.Jugs[move.From], board.Capacity);
             var dstAfter = cup
-                ? VesselWidget.CupBands(board.Recipe[move.To], board.Filled[move.To])
+                ? VesselWidget.CupBands(board.Recipe[move.To], board.Poured[move.To], board.Filled[move.To])
                 : VesselWidget.JugBands(board.Jugs[move.To], board.Capacity);
             from.SetSelected(false);
             try
@@ -906,7 +1096,8 @@ namespace LayerLatte
                 found = Solver.TryBestMove(snapshot, out best);
                 move = best;
             });
-            while (!task.IsCompleted) yield return null;
+            while (active && !task.IsCompleted) yield return null;
+            if (!active) yield break;
             busy = false;
             if (task.IsFaulted || !found)
             {
@@ -914,6 +1105,7 @@ namespace LayerLatte
                 yield break;
             }
             hintCharges--;
+            if (endless) EndlessPenalty();
             hint = move;
             AudioManager.I.Play(Synth.Hint);
             RefreshAll();
@@ -953,7 +1145,6 @@ namespace LayerLatte
                 new PopupButton { Label = Strings.Resume, Primary = true, Handler = ResumeGame },
                 new PopupButton { Label = Strings.Restart, Primary = false, Handler = ConfirmRestart },
                 new PopupButton { Label = Strings.HowToPlay, Primary = false, Handler = () => { ShellHide(); if (RequestHow != null) RequestHow(); } },
-                new PopupButton { Label = Strings.Levels, Primary = false, Handler = () => { ShellHide(); Clock.Frozen = false; if (RequestLevels != null) RequestLevels(); } },
                 new PopupButton { Label = Strings.MainMenu, Primary = false, Handler = () => { ShellHide(); Clock.Frozen = false; if (RequestMenu != null) RequestMenu(); } });
         }
 
@@ -973,6 +1164,7 @@ namespace LayerLatte
         void RestartNow()
         {
             Clock.Frozen = false;
+            if (endless) { BeginService(timedShift); return; }
             App.Save.current = null;
             App.Persist();
             Begin(level, null);
@@ -984,12 +1176,73 @@ namespace LayerLatte
             Remember();
         }
 
+        static Portion[] RestoredPortions(MoveSave save)
+        {
+            if (save == null) return null;
+            string ids = save.portionIds;
+            if (string.IsNullOrEmpty(ids))
+            {
+                return new[]
+                {
+                    new Portion
+                    {
+                        Code = string.IsNullOrEmpty(save.code) ? 'E' : save.code[0],
+                        Id = save.portionId,
+                        Revealed = true
+                    }
+                };
+            }
+            var idParts = ids.Split(',');
+            var revealed = save.revealed ?? "";
+            char code = string.IsNullOrEmpty(save.code) ? 'E' : save.code[0];
+            var portions = new Portion[idParts.Length];
+            for (int i = 0; i < idParts.Length; i++)
+            {
+                int id = save.portionId;
+                int.TryParse(idParts[i], out id);
+                portions[i] = new Portion
+                {
+                    Code = code,
+                    Id = id,
+                    Revealed = i >= revealed.Length || revealed[i] != '0'
+                };
+            }
+            return portions;
+        }
+
+        static string PortionIds(MoveRecord record)
+        {
+            if (record.Portions == null || record.Portions.Length == 0) return record.PortionId.ToString();
+            var parts = new string[record.Portions.Length];
+            for (int i = 0; i < record.Portions.Length; i++) parts[i] = record.Portions[i].Id.ToString();
+            return string.Join(",", parts);
+        }
+
+        static string PortionRevealed(MoveRecord record)
+        {
+            if (record.Portions == null || record.Portions.Length == 0) return "1";
+            var chars = new char[record.Portions.Length];
+            for (int i = 0; i < record.Portions.Length; i++) chars[i] = record.Portions[i].Revealed ? '1' : '0';
+            return new string(chars);
+        }
+
         void Remember()
         {
+            if (endless) return;
             var party = new Party();
             party.levelId = level.Id;
+            party.layoutRevision = level.LayoutRevision;
             party.movesUsed = board.MovesUsed;
             party.filled = (int[])board.Filled.Clone();
+            board.EnsurePoured();
+            party.poured = new string[board.Poured.Length];
+            for (int i = 0; i < board.Poured.Length; i++)
+            {
+                int n = board.Filled[i];
+                if (n < 0) n = 0;
+                if (n > board.Poured[i].Length) n = board.Poured[i].Length;
+                party.poured[i] = n == 0 ? "" : new string(board.Poured[i], 0, n);
+            }
             party.undo = undoCharges;
             party.hint = hintCharges;
             party.extra = extraCharges;
@@ -1020,6 +1273,8 @@ namespace LayerLatte
                     to = rec.Move.To,
                     code = rec.Code.ToString(),
                     portionId = rec.PortionId,
+                    portionIds = PortionIds(rec),
+                    revealed = PortionRevealed(rec),
                     movesBefore = rec.MovesBefore
                 };
             }
@@ -1037,48 +1292,40 @@ namespace LayerLatte
                 for (int i = 0; i < cups.Length; i++) if (cups[i] != null) cups[i].Tick(dt);
             if (guests != null)
                 for (int i = 0; i < guests.Length; i++) guests[i].Sway(Time.unscaledTime);
+            if (endless) TickEndless(dt);
+            if (!active) return;
             if (board.MovesLeft <= 3 && movesPlate != null)
                 movesPlate.rectTransform.localScale = Vector3.one * (1f + Mathf.Sin(Time.unscaledTime * 6f) * 0.05f);
-            if (!busy && !Clock.Frozen && level.Id <= 10)
+            if (!busy && !Clock.Frozen && selected < 0 && lockedJugs.Count == 0 && lockedCups.Count == 0
+                && (GuidedLevel || App.Save.showMoves))
             {
                 idle += dt;
                 if (idle > 10f)
                 {
                     idle = 0f;
-                    Nudge();
+                    StartCoroutine(Nudge());
                 }
             }
             if (BackPressed()) HandleBack();
         }
 
-        void Nudge()
+        IEnumerator Nudge()
         {
-            for (int a = 0; a < board.Jugs.Count; a++)
-            {
-                for (int c = 0; c < board.Recipe.Length; c++)
-                {
-                    if (board.CanPourCup(a, c))
-                    {
-                        StartCoroutine(Lift(jugs[a], jugs[a].Home + new Vector2(0f, 24f)));
-                        StartCoroutine(DropSoon(jugs[a]));
-                        return;
-                    }
-                }
-            }
-        }
-
-        IEnumerator DropSoon(VesselWidget widget)
-        {
-            if (widget == null) yield break;
-            int token = widget.Motion;
-            yield return new WaitForSecondsRealtime(0.35f);
-            if (widget != null && token == widget.Motion && selected < 0)
-                yield return Lift(widget, widget.Home);
+            int round = roundId;
+            var snapshot = board.Clone();
+            var source = System.Threading.Tasks.Task.Run(() =>
+                Solver.TryBestMove(snapshot, out var move) ? move.From : -1);
+            while (!source.IsCompleted) yield return null;
+            if (source.IsFaulted || source.Result < 0 || !active || busy || Clock.Frozen || selected >= 0
+                || round != roundId || snapshot.MovesUsed != board.MovesUsed
+                || lockedJugs.Count > 0 || lockedCups.Count > 0) yield break;
+            jugs[source.Result].Cue();
         }
 
         IEnumerator Shake(VesselWidget widget)
         {
             if (widget == null || widget.Root == null) yield break;
+            widget.HoldMotion();
             int token = widget.Motion;
             var rt = widget.Root;
             Vector2 origin = rt.anchoredPosition;

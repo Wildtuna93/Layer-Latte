@@ -1,5 +1,6 @@
 import json, random
 from collections import deque
+from solver2 import solve  # pour the visible run of identical top layers
 
 CAP = 4
 ING = {
@@ -36,7 +37,7 @@ add(5, ["matcha_latte", "berry_raf", "hot_chocolate", "mocha"], 4, 1, 12, hidden
 add(5, ["big_mocha", "big_berry_latte", "latte", "berry_raf"], 3, 1, 12, hidden=True, slack=3)  # 26-30
 
 
-def solve(jugs, cups, recipes, limit=1500000):
+def _old_single_pour_solve(jugs, cups, recipes, limit=1500000):
     """BFS. state = (tuple of jug tuples, tuple of filled counts). returns min moves or None"""
     start = (tuple(tuple(j) for j in jugs), tuple(cups))
     goal_lens = tuple(len(r) for r in recipes)
@@ -106,7 +107,7 @@ def make(i, p, rng):
             A.append(B.pop())
         if sum(1 for j in jugs if not j) < 1 and i > 0:
             continue
-        best = solve(jugs, [0] * len(recipes), recipes)
+        best = solve(jugs, [0] * len(recipes), recipes, hidden_layers=p["hidden"])
         if best is None:
             continue
         # avoid trivially-easy levels after tutorial

@@ -16,3 +16,4 @@ Builds/
 *.aab
 *.keystore
 project file/fonts/*.woff2
+Backups/

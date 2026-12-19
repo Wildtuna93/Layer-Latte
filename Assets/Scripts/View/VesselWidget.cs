@@ -28,15 +28,24 @@ namespace LayerLatte
         [SerializeField] RectTransform liquid;
         [SerializeField] Image[] layers;
         [SerializeField] Image[] ghosts;
+        // Faint recipe preview stripes inside empty cups. Off by default; tick to bring them back.
+        [SerializeField] bool showGhosts = false;
+        [SerializeField, Range(0f, 0.3f)] float ghostAlpha = 0.15f;
         [SerializeField] TMP_Text[] marks;
         [SerializeField] Image glass;
         [SerializeField] Image backGlass;
         [SerializeField] Image band;
         [SerializeField] Image glow;
         [SerializeField] Image dot;
+        [SerializeField] Image targetGlow;
         [SerializeField] Image shadow;
         [SerializeField] Image[] steam;
         [SerializeField] TMP_Text badge;
+        // XL cups use their own jar shape, so the jar prefab turns the text badge off.
+        [SerializeField] bool showXlBadge = true;
+        [SerializeField] Vector2[] fillProfile;
+        [SerializeField] RectTransform spoutAnchor;
+        [SerializeField] RectTransform mouthAnchor;
         Material liquidMat;
         bool useShader;
         FillBand[] bands = None;
@@ -45,6 +54,8 @@ namespace LayerLatte
         float wobble;
         char topCode;
         bool hasTop;
+        float cueTime;
+        float cueOffset;
 
         static readonly int[] SurfId = {
             Shader.PropertyToID("_S0"), Shader.PropertyToID("_S1"), Shader.PropertyToID("_S2"),
@@ -54,14 +65,17 @@ namespace LayerLatte
             Shader.PropertyToID("_C0"), Shader.PropertyToID("_C1"), Shader.PropertyToID("_C2"),
             Shader.PropertyToID("_C3"), Shader.PropertyToID("_C4")
         };
-        static readonly int[] BubbleId = {
-            Shader.PropertyToID("_B0"), Shader.PropertyToID("_B1"), Shader.PropertyToID("_B2"), Shader.PropertyToID("_B3")
-        };
+        static readonly int WaveLayersId = Shader.PropertyToID("_WaveLayers");
+        static readonly int ChocolateLayersId = Shader.PropertyToID("_ChocolateLayers");
+        static readonly int FoamLayersId = Shader.PropertyToID("_FoamLayers");
+        static readonly int LiquidBottomId = Shader.PropertyToID("_LiquidBottom");
         static readonly int CountId = Shader.PropertyToID("_Count");
         static readonly int TopId = Shader.PropertyToID("_Top");
         static readonly int FoamId = Shader.PropertyToID("_Foam");
         static readonly int ModeId = Shader.PropertyToID("_Mode");
         static readonly int WobbleId = Shader.PropertyToID("_Wobble");
+        static readonly int WaveOriginId = Shader.PropertyToID("_WaveOriginX");
+        static readonly int TopWaveFreqId = Shader.PropertyToID("_TopWaveFreq");
         static readonly int FreqId = Shader.PropertyToID("_Freq");
         static readonly int PhaseId = Shader.PropertyToID("_Phase");
         static readonly int MeniscusId = Shader.PropertyToID("_Meniscus");
@@ -69,20 +83,21 @@ namespace LayerLatte
         static readonly int FluffId = Shader.PropertyToID("_Fluff");
         static readonly int EdgeId = Shader.PropertyToID("_Edge");
         static readonly int AccentId = Shader.PropertyToID("_Accent");
-        static readonly int MaskId = Shader.PropertyToID("_MaskTex");
-
-        static readonly Vector2 CupBL = new Vector2(0.244f, 0.121f);
-        static readonly Vector2 CupBR = new Vector2(0.556f, 0.121f);
-        static readonly Vector2 CupTR = new Vector2(0.639f, 0.871f);
-        static readonly Vector2 CupTL = new Vector2(0.161f, 0.871f);
-        static readonly Vector2 JugBL = new Vector2(0.261f, 0.121f);
-        static readonly Vector2 JugBR = new Vector2(0.739f, 0.121f);
-        static readonly Vector2 JugTR = new Vector2(0.761f, 0.871f);
-        static readonly Vector2 JugTL = new Vector2(0.239f, 0.871f);
+        const int VesselWidth = 180;
+        const int VesselHeight = 240;
+        const float GlassInset = 6f;
+        const float JugRimHeight = 216f;
+        const float SpoutReach = 26f;
+        const float SpoutTipRadius = 7f;
+        const float SpoutHeight = JugRimHeight - SpoutTipRadius;
 
         public int Motion { get { return motion; } }
 
-        public void HoldMotion() { motion++; }
+        public void HoldMotion()
+        {
+            StopCue();
+            motion++;
+        }
 
         public static VesselWidget Create(Transform parent, bool cup, Vector2 size)
         {
@@ -99,14 +114,41 @@ namespace LayerLatte
         void Awake()
         {
             Prepare();
+            if (glass == null) return;
+            var click = glass.GetComponent<Clicker>();
+            if (click == null) return;
+            click.Handler = () => { if (OnTap != null) OnTap(this); };
         }
 
         public void Prepare()
         {
-            if (band == null || liquidMat != null) return;
+            if (glass != null && glass.sprite == null) glass.sprite = VesselArt(IsCup, true);
+            var maskImage = liquid != null && liquid.parent != null ? liquid.parent.GetComponent<Image>() : null;
+            var maskSprite = maskImage != null ? maskImage.sprite : null;
+            if (maskSprite == null && backGlass != null) maskSprite = backGlass.sprite;
+            if (maskSprite == null) maskSprite = VesselArt(IsCup, false);
+            if (maskImage != null && maskImage.sprite == null) maskImage.sprite = maskSprite;
+            if (backGlass != null && backGlass.sprite == null) backGlass.sprite = maskSprite;
+            if (band == null) return;
+            if (band.sprite != maskSprite) band.sprite = maskSprite;
+            if (liquidMat != null) return;
+
             var source = band.material;
-            if (source == null || source.shader == null || source.shader.name != "LayerLatte/LiquidUI") return;
+            bool usesLiquidShader = source != null && source.shader != null && source.shader.name == "LayerLatte/LiquidUI";
+            if (!usesLiquidShader)
+            {
+                var shader = Shader.Find("LayerLatte/LiquidUI");
+                if (shader == null) return;
+                source = new Material(shader);
+            }
             liquidMat = new Material(source);
+            if (!usesLiquidShader)
+            {
+                if (Application.isPlaying) Destroy(source);
+                else DestroyImmediate(source);
+            }
+            // The liquid Graphic uses the same sprite as the vessel's stencil mask.
+            liquidMat.SetTexture("_MaskTex", Texture2D.whiteTexture);
             band.material = liquidMat;
             useShader = true;
         }
@@ -120,6 +162,7 @@ namespace LayerLatte
             backGlass = ImageNamed("Back");
             glass = ImageNamed("Glass");
             dot = ImageNamed("Dot");
+            targetGlow = ImageNamed("Target Glow");
             var mask = transform.Find("Mask");
             if (mask != null)
             {
@@ -226,8 +269,8 @@ namespace LayerLatte
             {
                 useShader = true;
                 liquidMat = new Material(shader);
-                liquidMat.SetTexture(MaskId, maskSprite.texture);
-                band = Ui.Image(Root, "Liquid", Art.Rounded(8, 8, 0, Color.white));
+                liquidMat.SetTexture("_MaskTex", Texture2D.whiteTexture);
+                band = Ui.Image(Root, "Liquid", maskSprite);
                 band.type = Image.Type.Simple;
                 band.color = Color.white;
                 band.raycastTarget = false;
@@ -275,13 +318,173 @@ namespace LayerLatte
 
         public void SetSelected(bool on)
         {
-            glow.enabled = on;
-            glow.color = new Color(1f, 0.93f, 0.75f, on ? 0.85f : 0f);
+            if (glow != null) glow.enabled = on;
+        }
+
+        // Garnish that appears in a served cup. Pieces live in the prefab under "Garnish"
+        // (Straw, Straw Green, Spoon, Cherry, Cream, Drizzle Caramel, Drizzle Choco) and can be moved by hand.
+        bool garnishOn;
+        public static string[] GarnishFor(string drink)
+        {
+            switch (drink)
+            {
+                case "latte": return new[] { "Straw" };
+                case "cappuccino": return new[] { "Spoon" };
+                case "mocha": case "big_mocha": return new[] { "Wafer" };
+                case "caramel_latte": return new[] { "Cinnamon" };
+                case "matcha_latte": return new[] { "Mint" };
+                case "hot_chocolate": return new[] { "Marshmallows" };
+                case "berry_raf": case "big_berry_latte": return new[] { "Cherry" };
+                default: return new[] { "Spoon" };
+            }
+        }
+
+        public void SetGarnish(bool on, string drink)
+        {
+            var root = Root != null ? Root.Find("Garnish") : null;
+            if (root == null || on == garnishOn) return;
+            garnishOn = on;
+            root.gameObject.SetActive(on);
+            floating.Clear();
+            if (on) ApplyGarnishMaterial(root);
+            var pick = GarnishFor(drink);
+            for (int i = 0; i < root.childCount; i++)
+            {
+                var piece = root.GetChild(i);
+                int order = System.Array.IndexOf(pick, piece.name);
+                piece.gameObject.SetActive(on && order >= 0);
+                if (on && order >= 0 && isActiveAndEnabled) StartCoroutine(AnimateGarnish((RectTransform)piece, order * 0.28f));
+                else if (on && order >= 0 && IsFloater(piece.name)) floating.Add((RectTransform)piece);
+            }
+        }
+
+        // How much of a submerged straw/spoon shows through each ingredient (0 = hidden, 1 = clear).
+        public static float Clarity(char code)
+        {
+            switch (code)
+            {
+                case 'E': return 0.1f;
+                case 'S': return 0.16f;
+                case 'K': return 0.3f;
+                case 'B': return 0.32f;
+                case 'G': return 0.36f;
+                case 'F': return 0.42f;
+                case 'M': return 0.5f;
+                default: return 0.4f;
+            }
+        }
+
+        Material garnishMat;
+        void ApplyGarnishMaterial(Transform root)
+        {
+            if (garnishMat == null)
+            {
+                var shader = Resources.Load<Shader>("GarnishUI");
+                if (shader == null) shader = Shader.Find("LayerLatte/GarnishUI");
+                if (shader == null) return;
+                garnishMat = new Material(shader);
+            }
+            for (int i = 0; i < root.childCount; i++)
+            {
+                var img = root.GetChild(i).GetComponent<Image>();
+                if (img == null) continue;
+                img.material = IsFloater(img.name) ? null : garnishMat;
+            }
+            PushGarnish();
+        }
+
+        static readonly int GarnishClarityId = Shader.PropertyToID("_Clarity");
+        static readonly int GarnishClarity4Id = Shader.PropertyToID("_Clarity4");
+        static readonly int GarnishEdgeId = Shader.PropertyToID("_Edge");
+        void PushGarnish()
+        {
+            if (garnishMat == null || liquidMat == null || !garnishOn) return;
+            int n = Mathf.Min(5, bands.Length);
+            garnishMat.SetFloat(CountId, n);
+            Vector4 clarity = Vector4.one;
+            for (int i = 0; i < 5; i++)
+            {
+                garnishMat.SetFloat(SurfId[i], liquidMat.GetFloat(SurfId[i]));
+                garnishMat.SetColor(ColId[i], liquidMat.GetColor(ColId[i]));
+                float v = i < n ? Clarity(bands[i].Code) : 1f;
+                if (i < 4) clarity[i] = v; else garnishMat.SetFloat(GarnishClarity4Id, v);
+            }
+            garnishMat.SetVector(GarnishClarityId, clarity);
+            Vector3 a = Root.TransformPoint(Vector3.zero), b = Root.TransformPoint(new Vector3(0f, 3f, 0f));
+            garnishMat.SetFloat(GarnishEdgeId, Mathf.Max(0.0001f, (b - a).magnitude));
+        }
+
+        System.Collections.IEnumerator AnimateGarnish(RectTransform piece, float delay)
+        {
+            string kind = piece.name;
+            var cream = piece.parent.Find("Cream");
+            // A cherry on whipped cream sits on top of the cream instead of the liquid.
+            Vector2 home = piece.anchoredPosition + (kind == "Cherry" && cream != null && cream.gameObject.activeSelf ? new Vector2(0f, 56f) : Vector2.zero);
+            Vector2 rest = piece.anchoredPosition;
+            bool drop = kind == "Spoon" || IsFloater(kind);
+            bool grow = kind == "Cream" || kind.StartsWith("Drizzle");
+            piece.localScale = drop ? Vector3.one : Vector3.zero;
+            if (drop) piece.anchoredPosition = home + new Vector2(0f, 320f);
+            float wait = 0f;
+            while (wait < delay) { wait += Time.unscaledDeltaTime; yield return null; }
+            float dur = drop ? 0.45f : 0.35f;
+            float t = 0f;
+            while (t < dur)
+            {
+                t += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(t / dur);
+                if (drop && IsFloater(kind)) { Push(); home = new Vector2(home.x, SurfaceAnchorY(piece)); }
+                if (drop) piece.anchoredPosition = Vector2.LerpUnclamped(home + new Vector2(0f, 320f), home, Bounce(u));
+                else if (grow) piece.localScale = new Vector3(Mathf.Lerp(0.6f, 1f, Tweens.OutBack(u)), Tweens.OutBack(u), 1f);
+                else { float k = Tweens.OutBack(u); piece.localScale = new Vector3(k, k, 1f); }
+                yield return null;
+            }
+            piece.anchoredPosition = home;
+            piece.localScale = Vector3.one;
+            if (drop) Kick(8f);
+            if (IsFloater(kind)) { floating.Add(piece); yield break; }
+            // keep the prefab value so the next serve starts from the same spot
+            if (home != rest) { yield return null; piece.anchoredPosition = home; }
+        }
+
+        static float Bounce(float u)
+        {
+            if (u < 0.7f) { float k = u / 0.7f; return k * k; }
+            float b = (u - 0.7f) / 0.3f;
+            return 1f - Mathf.Sin(b * Mathf.PI) * 0.12f;
         }
 
         public void SetDot(bool on)
         {
-            dot.gameObject.SetActive(on);
+            if (targetGlow == null)
+            {
+                if (dot != null) dot.gameObject.SetActive(on);
+                return;
+            }
+            if (dot != null && dot.gameObject.activeSelf) dot.gameObject.SetActive(false);
+            if (targetGlow.enabled == on) return;
+            targetGlow.enabled = on;
+            if (on) Cue();
+            else StopCue();
+        }
+
+        public void Cue()
+        {
+            if (Root != null && (Root.anchoredPosition - Home).sqrMagnitude <= 0.01f)
+                cueTime = 0.42f;
+        }
+
+        void StopCue()
+        {
+            cueTime = 0f;
+            ApplyCueOffset(0f);
+        }
+
+        void ApplyCueOffset(float offset)
+        {
+            if (Root != null && !Mathf.Approximately(cueOffset, offset))
+                Root.anchoredPosition += new Vector2(offset - cueOffset, 0f);
+            cueOffset = offset;
         }
 
         public void SetBadge(string text)
@@ -338,14 +541,20 @@ namespace LayerLatte
 
         public static FillBand[] CupBands(char[] recipe, int filled)
         {
+            return CupBands(recipe, null, filled);
+        }
+
+        public static FillBand[] CupBands(char[] recipe, char[] poured, int filled)
+        {
             if (recipe == null || recipe.Length == 0 || filled <= 0) return None;
             int n = Mathf.Min(filled, recipe.Length);
             float h = 1f / recipe.Length;
             var built = new FillBand[n];
             for (int i = 0; i < n; i++)
             {
-                var look = Palette.Look(recipe[i]);
-                built[i] = new FillBand { Color = look.Base, Height = h, Code = recipe[i], Hidden = false };
+                char code = poured != null && i < poured.Length && poured[i] != '\0' ? poured[i] : recipe[i];
+                var look = Palette.Look(code);
+                built[i] = new FillBand { Color = look.Base, Height = h, Code = code, Hidden = false };
             }
             return built;
         }
@@ -378,13 +587,17 @@ namespace LayerLatte
                     marks[i].text = "?";
                 }
             }
-            DrawEmptyMarks(stack.Count, jugCapacity);
         }
 
         public void ShowCup(char[] recipe, int filled, bool xl)
         {
+            ShowCup(recipe, null, filled, xl);
+        }
+
+        public void ShowCup(char[] recipe, char[] poured, int filled, bool xl)
+        {
             Prepare();
-            SetBadge(xl ? Strings.Xl : "");
+            SetBadge(xl && showXlBadge ? Strings.Xl : "");
             if (useShader)
             {
                 for (int i = 0; i < layers.Length; i++)
@@ -396,47 +609,38 @@ namespace LayerLatte
                 for (int i = 0; i < ghosts.Length; i++)
                 {
                     bool inRecipe = i < recipe.Length;
-                    ghosts[i].gameObject.SetActive(inRecipe);
+                    ghosts[i].gameObject.SetActive(inRecipe && showGhosts);
                     if (!inRecipe) continue;
                     Place(ghosts[i].rectTransform, i * slot, slot * 0.92f, 0.1f);
                     var look = Palette.Look(recipe[i]);
-                    ghosts[i].color = new Color(look.Base.r, look.Base.g, look.Base.b, 0.15f);
+                    ghosts[i].color = new Color(look.Base.r, look.Base.g, look.Base.b, ghostAlpha);
                 }
-                SetBands(CupBands(recipe, filled));
+                SetBands(CupBands(recipe, poured, filled));
                 return;
             }
             hasTop = filled > 0;
-            topCode = hasTop ? recipe[filled - 1] : '\0';
+            char top = hasTop && poured != null && filled - 1 < poured.Length && poured[filled - 1] != '\0'
+                ? poured[filled - 1]
+                : (hasTop ? recipe[filled - 1] : '\0');
+            topCode = top;
             float legacy = 1f / recipe.Length;
             for (int i = 0; i < layers.Length; i++)
             {
                 bool inRecipe = i < recipe.Length;
-                ghosts[i].gameObject.SetActive(inRecipe);
+                ghosts[i].gameObject.SetActive(inRecipe && showGhosts);
                 if (inRecipe)
                 {
                     Place(ghosts[i].rectTransform, i * legacy, legacy * 0.92f, 0.1f);
                     var look = Palette.Look(recipe[i]);
-                    ghosts[i].color = new Color(look.Base.r, look.Base.g, look.Base.b, 0.15f);
+                    ghosts[i].color = new Color(look.Base.r, look.Base.g, look.Base.b, ghostAlpha);
                 }
-                bool poured = i < filled;
-                layers[i].gameObject.SetActive(poured);
+                bool on = i < filled;
+                layers[i].gameObject.SetActive(on);
                 marks[i].gameObject.SetActive(false);
-                if (!poured) continue;
-                Place(layers[i].rectTransform, i * legacy, legacy * 0.92f, 0.1f);
-                ApplyLook(layers[i], recipe[i], true, i == filled - 1);
-            }
-        }
-
-        void DrawEmptyMarks(int filled, int cap)
-        {
-            for (int i = filled; i < ghosts.Length; i++)
-            {
-                bool on = i < cap;
-                ghosts[i].gameObject.SetActive(on);
                 if (!on) continue;
-                float slot = 1f / cap;
-                Place(ghosts[i].rectTransform, i * slot + slot * 0.42f, 0.015f, 0.12f);
-                ghosts[i].color = new Color(0.35f, 0.23f, 0.15f, 0.28f);
+                Place(layers[i].rectTransform, i * legacy, legacy * 0.92f, 0.1f);
+                char code = poured != null && i < poured.Length && poured[i] != '\0' ? poured[i] : recipe[i];
+                ApplyLook(layers[i], code, true, i == filled - 1);
             }
         }
 
@@ -482,19 +686,75 @@ namespace LayerLatte
         public void Tick(float dt)
         {
             phase += dt;
+            if (cueTime > 0f)
+            {
+                cueTime = Mathf.Max(0f, cueTime - dt);
+                float progress = 1f - cueTime / 0.42f;
+                ApplyCueOffset(Mathf.Sin(progress * Mathf.PI * 4f) * Mathf.Sin(progress * Mathf.PI) * 5f);
+            }
             if (dt > 0f) wobble *= Mathf.Exp(-dt / 0.23f);
             if (wobble < 0.012f) wobble = 0f;
             Push();
             TickSteam();
+            FloatGarnish();
+        }
+
+        // Cherry, mint and marshmallows ride the liquid surface and bob with the wave.
+        static bool IsFloater(string kind) { return kind == "Cherry" || kind == "Mint" || kind == "Marshmallows"; }
+        static float Sink(string kind) { return kind == "Cherry" ? 16f : kind == "Marshmallows" ? 20f : 5f; }
+        readonly System.Collections.Generic.HashSet<RectTransform> floating = new System.Collections.Generic.HashSet<RectTransform>();
+
+        float SurfaceAnchorY(RectTransform piece)
+        {
+            var parent = (RectTransform)piece.parent;
+            Vector3 local = parent.InverseTransformPoint(SurfaceWorld);
+            return local.y - parent.rect.center.y - Sink(piece.name);
+        }
+
+        void FloatGarnish()
+        {
+            if (floating.Count == 0) return;
+            foreach (var piece in floating)
+            {
+                if (piece == null || !piece.gameObject.activeInHierarchy) continue;
+                float seed = piece.name.Length * 0.7f;
+                float bob = Mathf.Sin(phase * 2.6f + seed) * 3f + Mathf.Sin(phase * 10f) * wobble * 4f;
+                var pos = piece.anchoredPosition;
+                pos.y = SurfaceAnchorY(piece) + bob;
+                piece.anchoredPosition = pos;
+                piece.localEulerAngles = new Vector3(0f, 0f, Mathf.Sin(phase * 2.1f + seed) * 5f + Mathf.Sin(phase * 9f) * wobble * 10f);
+            }
         }
 
         public void Push()
         {
             if (!useShader || liquidMat == null || Root == null) return;
             var poly = InnerPoly();
+            Vector2 bottomL = poly.A;
+            Vector2 bottomR = poly.B;
+            float lowestY = bottomL.y;
+            float highestY = bottomL.y;
+            for (int i = 1; i < poly.Count; i++)
+            {
+                float vertexY = poly.Get(i).y;
+                lowestY = Mathf.Min(lowestY, vertexY);
+                highestY = Mathf.Max(highestY, vertexY);
+            }
+            Vector3 origin = Root.TransformPoint(Vector3.zero);
+            Vector3 up = Root.TransformPoint(new Vector3(0f, 1f, 0f));
+            float pixel = (up - origin).magnitude;
+            if (pixel < 0.0001f) pixel = 0.01f;
+            // Leave room inside the rim for the surface wave and bursting bubbles.
+            float detailRoom = Mathf.Min(pixel * 16f, (highestY - lowestY) * 0.12f);
+            float upperZone = Mathf.Max(lowestY, highestY - pixel * 28f);
+            float ceiling = Mathf.Max(upperZone, highestY - detailRoom);
             int n = Mathf.Min(5, bands.Length);
             float acc = 0f;
             float topY = 0f;
+            float visibleTop = 0f;
+            Vector4 chocolateLayers = Vector4.zero;
+            Vector4 foamLayers = Vector4.zero;
+            Vector4 waveLayers = Vector4.zero;
             for (int i = 0; i < 5; i++)
             {
                 Color color = Color.clear;
@@ -503,34 +763,48 @@ namespace LayerLatte
                 {
                     acc += bands[i].Height;
                     y = LiquidVolume.SurfaceY(poly, Mathf.Clamp01(acc));
+                    layerTops[i] = y;
                     color = bands[i].Color;
+                    if (i < 4 && !bands[i].Hidden)
+                    {
+                        if (bands[i].Code == 'F') foamLayers[i] = 1f;
+                        if (bands[i].Code == 'S') chocolateLayers[i] = 1f;
+                    }
+                    if (i + 1 < n)
+                    {
+                        var above = bands[i + 1];
+                        bool visibleBoundary = bands[i].Hidden != above.Hidden
+                            || (!bands[i].Hidden && bands[i].Code != above.Code);
+                        if (visibleBoundary) waveLayers[i] = 1f;
+                    }
                     topY = y;
+                    visibleTop = y <= upperZone ? y
+                        : Mathf.Lerp(upperZone, ceiling, Mathf.InverseLerp(upperZone, highestY, y));
                 }
-                liquidMat.SetFloat(SurfId[i], y);
+                liquidMat.SetFloat(SurfId[i], i < n ? visibleTop : 0f);
                 liquidMat.SetColor(ColId[i], color);
             }
             bool veiled = n > 0 && bands[n - 1].Hidden;
             var look = n > 0 ? Palette.Look(bands[n - 1].Code) : default(Palette.LiquidLook);
             liquidMat.SetFloat(CountId, n);
             liquidMat.SetFloat(TopId, Mathf.Max(0, n - 1));
+            liquidMat.SetVector(FoamLayersId, foamLayers);
+            liquidMat.SetVector(ChocolateLayersId, chocolateLayers);
+            liquidMat.SetVector(WaveLayersId, waveLayers);
             liquidMat.SetFloat(FoamId, !veiled && n > 0 && bands[n - 1].Code == 'F' ? 1f : 0f);
             liquidMat.SetFloat(ModeId, veiled || n == 0 ? -1f : look.Mode);
             liquidMat.SetColor(EdgeId, look.Edge);
             liquidMat.SetColor(AccentId, look.Accent);
 
-            Vector3 origin = Root.TransformPoint(Vector3.zero);
-            Vector3 up = Root.TransformPoint(new Vector3(0f, 1f, 0f));
-            float pixel = (up - origin).magnitude;
-            if (pixel < 0.0001f) pixel = 0.01f;
+            liquidMat.SetFloat(WaveOriginId, origin.x);
             liquidMat.SetFloat(FreqId, 1f / (pixel * 36f));
             liquidMat.SetFloat(WobbleId, pixel * 8f * wobble);
             liquidMat.SetFloat(MeniscusId, pixel * 2f);
-            liquidMat.SetFloat(SeamId, pixel * 1.6f);
-            liquidMat.SetFloat(FluffId, pixel * 5.5f);
+            liquidMat.SetFloat(SeamId, pixel * 0.9f);
+            liquidMat.SetFloat(FluffId, pixel * 5f);
             liquidMat.SetFloat(PhaseId, phase * 4.5f);
 
-            Vector2 bottomL = Flat(IsCup ? CupBL : JugBL);
-            Vector2 bottomR = Flat(IsCup ? CupBR : JugBR);
+            liquidMat.SetFloat(LiquidBottomId, lowestY);
             if (n == 0)
             {
                 SurfaceWorld = new Vector3((bottomL.x + bottomR.x) * 0.5f, (bottomL.y + bottomR.y) * 0.5f, Root.position.z);
@@ -539,59 +813,65 @@ namespace LayerLatte
             else
             {
                 float left, right;
-                if (!LiquidVolume.SpanAt(poly, topY, out left, out right))
+                float surfaceY = Mathf.Clamp(visibleTop, lowestY + pixel * 0.25f, highestY - pixel * 0.25f);
+                if (!LiquidVolume.SpanAt(poly, surfaceY, out left, out right))
                 {
                     left = bottomL.x;
                     right = bottomR.x;
                 }
-                SurfaceWorld = new Vector3((left + right) * 0.5f, topY, Root.position.z);
+                liquidMat.SetFloat(TopWaveFreqId, 5.2f / Mathf.Max(pixel * 43f, right - left));
+                SurfaceWorld = new Vector3((left + right) * 0.5f, surfaceY, Root.position.z);
                 float total = LiquidVolume.TotalArea(poly);
                 float got = total > 0.0000001f ? LiquidVolume.AreaBelow(poly, topY) / total : 0f;
                 VolumeError = got - Mathf.Clamp01(acc);
             }
+            PlaceMarks(lowestY, n);
+            PushGarnish();
+        }
 
-            bool foam = n > 0 && !veiled && bands[n - 1].Code == 'F';
-            float foamFrac = foam ? (n > 1 ? Mathf.Clamp01(acc - bands[n - 1].Height) : 0.002f) : 0f;
-            float foamBase = foam ? LiquidVolume.SurfaceY(poly, foamFrac) : topY;
-            for (int i = 0; i < 4; i++)
+        // "?" sits in the middle of its hidden layer, measured on the real liquid surfaces.
+        readonly float[] layerTops = new float[5];
+        void PlaceMarks(float bottom, int n)
+        {
+            if (marks == null) return;
+            float prev = bottom;
+            for (int i = 0; i < marks.Length; i++)
             {
-                if (!foam)
+                if (i >= n || i >= bands.Length) break;
+                float top = layerTops[i];
+                if (bands[i].Hidden && marks[i] != null && marks[i].gameObject.activeSelf)
                 {
-                    liquidMat.SetVector(BubbleId[i], Vector4.zero);
-                    continue;
+                    var rt = marks[i].rectTransform;
+                    rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+                    rt.sizeDelta = new Vector2(70f, 56f);
+                    Vector3 world = rt.position;
+                    world.y = (prev + top) * 0.5f;
+                    world.x = Root.TransformPoint(Root.rect.center).x - (IsCup ? 0f : Root.TransformVector(new Vector3(Root.rect.width * 0.025f, 0f, 0f)).x);
+                    rt.position = world;
+                    float layerPx = Mathf.Abs(Root.InverseTransformVector(new Vector3(0f, top - prev, 0f)).y);
+                    marks[i].fontSize = Mathf.Clamp(layerPx * 0.7f, 18f, 42f);
                 }
-                float cycle = Mathf.Repeat(phase * 0.42f + i * 0.27f, 1f);
-                float along = 0.22f + i * 0.16f;
-                float y = Mathf.Lerp(foamBase, topY, 0.18f + cycle * 0.7f);
-                float left, right;
-                float x = SurfaceWorld.x;
-                if (LiquidVolume.SpanAt(poly, y, out left, out right)) x = Mathf.Lerp(left, right, along);
-                float radius = pixel * (4.5f + (i % 3) * 1.6f);
-                float alpha = cycle < 0.72f ? 0.9f : (1f - cycle) / 0.28f;
-                liquidMat.SetVector(BubbleId[i], new Vector4(x, y, radius, alpha));
+                prev = top;
             }
         }
 
         void TickSteam()
         {
-            if (steam == null) return;
-            bool on = hasTop && topCode == 'E' && (bands.Length == 0 || !bands[bands.Length - 1].Hidden);
+            if (steam == null || Root == null) return;
+            bool on = useShader && hasTop && topCode == 'E' && !bands[bands.Length - 1].Hidden;
             for (int i = 0; i < steam.Length; i++)
             {
-                if (!on)
-                {
-                    steam[i].gameObject.SetActive(false);
-                    continue;
-                }
-                float u = Mathf.Repeat(phase * 0.38f + i * 0.33f, 1f);
-                var rt = steam[i].rectTransform;
-                rt.anchorMin = rt.anchorMax = new Vector2(0.34f + i * 0.14f, 1f);
-                rt.pivot = new Vector2(0.5f, 0f);
-                rt.anchoredPosition = new Vector2(Mathf.Sin(u * 6.2f + i) * 10f, 6f + u * 52f);
-                float s = Mathf.Lerp(8f, 20f, u);
-                rt.sizeDelta = new Vector2(s, s);
-                steam[i].color = new Color(1f, 1f, 1f, (1f - u) * 0.42f);
-                steam[i].gameObject.SetActive(true);
+                var wisp = steam[i];
+                if (wisp == null) continue;
+                if (wisp.gameObject.activeSelf != on) wisp.gameObject.SetActive(on);
+                if (!on) continue;
+
+                float age = Mathf.Repeat(phase * 0.38f + i / (float)steam.Length, 1f);
+                float drift = (i - (steam.Length - 1) * 0.5f) * 16f + Mathf.Sin(age * 5.7f + i) * 7f;
+                wisp.rectTransform.position = SurfaceWorld + Root.parent.TransformVector(new Vector3(drift, age * 29f, 0f));
+                float fadeIn = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, 0.16f, age));
+                float fadeOut = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.52f, 1f, age));
+                wisp.canvasRenderer.SetAlpha(fadeIn * fadeOut);
             }
         }
 
@@ -606,24 +886,53 @@ namespace LayerLatte
 
         public Vector3 LipWorld(bool right)
         {
-            return Point01(new Vector2(right ? 0.84f : 0.16f, 0.9f));
+            if (!IsCup) return SpoutWorld();
+            Span(true, RimHeight(true) - GlassInset, GlassInset, out float left, out float rightEdge);
+            return Point01(ProfilePoint(right ? rightEdge : left, RimHeight(true)));
         }
 
         public Vector3 SpoutWorld()
         {
-            return LipWorld(false);
+            if (spoutAnchor != null) return spoutAnchor.position;
+            if (IsCup) return LipWorld(false);
+            Span(false, SpoutHeight, 0f, out float left, out _);
+            return Point01(ProfilePoint(left - SpoutReach + 2f, SpoutHeight));
+        }
+
+        public Vector3 MouthWorld()
+        {
+            if (mouthAnchor != null) return mouthAnchor.position;
+            return Point01(ProfilePoint(BodyCenter(IsCup), RimHeight(IsCup)));
         }
 
         LiquidPoly InnerPoly()
         {
-            if (IsCup) return LiquidVolume.Quad(Flat(CupBL), Flat(CupBR), Flat(CupTR), Flat(CupTL));
-            return LiquidVolume.Quad(Flat(JugBL), Flat(JugBR), Flat(JugTR), Flat(JugTL));
+            if (fillProfile != null && fillProfile.Length >= 3 && fillProfile.Length <= 8)
+            {
+                var profile = new LiquidPoly();
+                foreach (Vector2 point in fillProfile) profile.Add(Point01(point));
+                return profile;
+            }
+
+            float bottom = BaseHeight(IsCup) + GlassInset;
+            float corner = BaseHeight(IsCup) + BaseRadius(IsCup);
+            float top = RimHeight(IsCup) - GlassInset;
+            Span(IsCup, bottom, GlassInset, out float bottomLeft, out float bottomRight);
+            Span(IsCup, corner, GlassInset, out float cornerLeft, out float cornerRight);
+            Span(IsCup, top, GlassInset, out float topLeft, out float topRight);
+            var poly = new LiquidPoly();
+            poly.Add(Point01(ProfilePoint(bottomLeft, bottom)));
+            poly.Add(Point01(ProfilePoint(bottomRight, bottom)));
+            poly.Add(Point01(ProfilePoint(cornerRight, corner)));
+            poly.Add(Point01(ProfilePoint(topRight, top)));
+            poly.Add(Point01(ProfilePoint(topLeft, top)));
+            poly.Add(Point01(ProfilePoint(cornerLeft, corner)));
+            return poly;
         }
 
-        Vector2 Flat(Vector2 unit)
+        static Vector2 ProfilePoint(float x, float y)
         {
-            Vector3 w = Point01(unit);
-            return new Vector2(w.x, w.y);
+            return new Vector2(x / VesselWidth, y / VesselHeight);
         }
 
         static void Stretch(RectTransform rt, float pad)
@@ -645,68 +954,109 @@ namespace LayerLatte
             if (glassArt && !cup && jugGlass != null) return jugGlass;
             if (!glassArt && cup && cupMask != null) return cupMask;
             if (!glassArt && !cup && jugMask != null) return jugMask;
-            const int w = 180;
-            const int h = 240;
+            // Sample subpixel coverage without changing texture dimensions or prefab references.
+            const int coverageSamples = 3;
+            const int w = VesselWidth * coverageSamples;
+            const int h = VesselHeight * coverageSamples;
+            Span(false, SpoutHeight, 0f, out float spoutBase, out _);
             var solid = new bool[w * h];
-            for (int y = 0; y < h; y++)
+            for (int sy = 0; sy < h; sy++)
             {
+                float y = (sy + 0.5f) / coverageSamples - 0.5f;
                 float left;
                 float right;
                 bool body = Span(cup, y, 0f, out left, out right);
-                for (int x = 0; x < w; x++)
+                for (int sx = 0; sx < w; sx++)
                 {
-                    if (body && x >= left && x <= right) solid[y * w + x] = true;
-                    else if (body && OnHandle(cup, x, y, right)) solid[y * w + x] = true;
+                    float x = (sx + 0.5f) / coverageSamples - 0.5f;
+                    if (body && x >= left && x <= right) solid[sy * w + sx] = true;
+                    else if (body && OnHandle(cup, x, y, right)) solid[sy * w + sx] = true;
+                    else if (cup && (CupEllipse(x, y, RimHeight(true), CupRimHalfWidth, CupRimDepth) <= 1f
+                        || CupEllipse(x, y, CupFootY, CupFootHalfWidth, CupFootDepth) <= 1f))
+                        solid[sy * w + sx] = true;
                 }
             }
             if (!cup)
             {
-                float rimLeft;
-                float rimRight;
-                Span(false, 210f, 0f, out rimLeft, out rimRight);
-                for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
-                    if (OnSpout(x, y, rimLeft)) solid[y * w + x] = true;
-            }
-            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
-            tex.wrapMode = TextureWrapMode.Clamp;
-            tex.filterMode = FilterMode.Bilinear;
-            var clear = new Color(0f, 0f, 0f, 0f);
-            var outline = new Color(0.231f, 0.137f, 0.078f, 1f);
-            for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-            {
-                if (!solid[y * w + x])
+                for (int sy = 0; sy < h; sy++)
+                for (int sx = 0; sx < w; sx++)
                 {
-                    tex.SetPixel(x, y, clear);
-                    continue;
+                    float x = (sx + 0.5f) / coverageSamples - 0.5f;
+                    float y = (sy + 0.5f) / coverageSamples - 0.5f;
+                    if (OnSpout(x, y, spoutBase, 0f)) solid[sy * w + sx] = true;
                 }
+            }
+            var samples = new Color[w * h];
+            var clear = Color.clear;
+            var outline = cup ? new Color(0.353f, 0.227f, 0.149f, 0.64f) : new Color(0.231f, 0.137f, 0.078f, 1f);
+            var handleOutline = new Color(0.353f, 0.227f, 0.149f, 0.50f);
+            var handleGlass = new Color(1f, 0.97f, 0.90f, 0.24f);
+            var rimGlint = new Color(1f, 0.98f, 0.94f, 0.43f);
+            for (int sy = 0; sy < h; sy++)
+            for (int sx = 0; sx < w; sx++)
+            {
+                int sample = sy * w + sx;
+                if (!solid[sample]) continue;
+                float x = (sx + 0.5f) / coverageSamples - 0.5f;
+                float y = (sy + 0.5f) / coverageSamples - 0.5f;
                 if (!glassArt)
                 {
                     float left;
                     float right;
-                    bool body = Span(cup, y, 7f, out left, out right);
+                    bool body = Span(cup, y, GlassInset, out left, out right);
                     bool inside = body && x >= left && x <= right;
-                    float rimLeft;
-                    float rimRight;
-                    Span(false, 210f, 0f, out rimLeft, out rimRight);
-                    bool spout = !cup && SpoutInterior(x, y, rimLeft);
-                    tex.SetPixel(x, y, (inside || spout) ? Color.white : clear);
+                    bool spout = !cup && OnSpout(x, y, spoutBase, 4f);
+                    samples[sample] = (inside || spout) ? Color.white : clear;
                     continue;
                 }
                 float leftEdge;
                 float rightEdge;
                 bool inBody = Span(cup, y, 0f, out leftEdge, out rightEdge);
-                if (NearEmpty(solid, x, y, w, h, 4)) tex.SetPixel(x, y, outline);
-                else if (inBody && NearEmpty(solid, x, y, w, h, 8))
+                if (cup && y <= BaseHeight(true) + 1f)
                 {
-                    if (x < leftEdge + 16f) tex.SetPixel(x, y, new Color(1f, 1f, 1f, 0.55f));
-                    else tex.SetPixel(x, y, new Color(1f, 1f, 1f, 0.24f));
+                    float foot = CupEllipse(x, y, CupFootY, CupFootHalfWidth, CupFootDepth);
+                    if (foot <= 1f)
+                    {
+                        Color footColor = handleGlass;
+                        if (foot >= 0.72f) footColor = handleOutline;
+                        else if (y < CupFootY && foot >= 0.40f) footColor = rimGlint;
+                        samples[sample] = footColor;
+                        continue;
+                    }
                 }
-                else tex.SetPixel(x, y, clear);
+                if (cup && y >= RimHeight(true) - CupRimDepth)
+                {
+                    float rim = CupEllipse(x, y, RimHeight(true), CupRimHalfWidth, CupRimDepth);
+                    if (rim <= 1f && rim >= 0.56f)
+                    {
+                        samples[sample] = y >= RimHeight(true) ? handleOutline : rimGlint;
+                        continue;
+                    }
+                    if (y > RimHeight(true))
+                    {
+                        samples[sample] = clear;
+                        continue;
+                    }
+                }
+                if (cup && inBody && x > rightEdge)
+                {
+                    bool edge = NearEmpty(solid, sx, sy, w, h, 2 * coverageSamples);
+                    samples[sample] = edge ? handleOutline : handleGlass;
+                }
+                else if (NearEmpty(solid, sx, sy, w, h, 3 * coverageSamples)) samples[sample] = outline;
+                else if (inBody && NearEmpty(solid, sx, sy, w, h, 7 * coverageSamples))
+                {
+                    if (x < leftEdge + 17f) samples[sample] = new Color(1f, 1f, 1f, 0.55f);
+                    else samples[sample] = new Color(1f, 1f, 1f, 0.24f);
+                }
+                else samples[sample] = clear;
             }
+            var tex = new Texture2D(VesselWidth, VesselHeight, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            tex.SetPixels32(ResolveCoverage(samples, w, coverageSamples));
             tex.Apply();
-            var sprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+            var sprite = Sprite.Create(tex, new Rect(0, 0, VesselWidth, VesselHeight), new Vector2(0.5f, 0.5f), 100f);
             if (glassArt && cup) cupGlass = sprite;
             else if (glassArt) jugGlass = sprite;
             else if (cup) cupMask = sprite;
@@ -714,70 +1064,118 @@ namespace LayerLatte
             return sprite;
         }
 
+        static Color32[] ResolveCoverage(Color[] samples, int stride, int sampleCount)
+        {
+            var pixels = new Color32[VesselWidth * VesselHeight];
+            float samplesPerPixel = sampleCount * sampleCount;
+            for (int y = 0; y < VesselHeight; y++)
+            for (int x = 0; x < VesselWidth; x++)
+            {
+                Color sum = Color.clear;
+                for (int dy = 0; dy < sampleCount; dy++)
+                for (int dx = 0; dx < sampleCount; dx++)
+                {
+                    var sample = samples[(y * sampleCount + dy) * stride + x * sampleCount + dx];
+                    sum.r += sample.r * sample.a;
+                    sum.g += sample.g * sample.a;
+                    sum.b += sample.b * sample.a;
+                    sum.a += sample.a;
+                }
+                if (sum.a > 0f)
+                    pixels[y * VesselWidth + x] = new Color(sum.r / sum.a, sum.g / sum.a, sum.b / sum.a, sum.a / samplesPerPixel);
+            }
+            return pixels;
+        }
+
         static bool NearEmpty(bool[] solid, int x, int y, int w, int h, int radius)
         {
-            for (int ny = y - radius; ny <= y + radius; ny++)
-            for (int nx = x - radius; nx <= x + radius; nx++)
+            for (int dy = -2; dy <= 2; dy++)
+            for (int dx = -2; dx <= 2; dx++)
             {
+                int nx = x + dx * radius / 2;
+                int ny = y + dy * radius / 2;
                 if (nx < 0 || ny < 0 || nx >= w || ny >= h || !solid[ny * w + nx]) return true;
             }
             return false;
         }
 
+        const float CupRimHalfWidth = 57f;
+        const float CupRimDepth = 7f;
+        const float CupFootY = 23f;
+        const float CupFootHalfWidth = 46f;
+        const float CupFootDepth = 10f;
+
+        static float CupEllipse(float x, float y, float centerY, float radiusX, float radiusY)
+        {
+            float dx = (x - BodyCenter(true)) / radiusX;
+            float dy = (y - centerY) / radiusY;
+            return dx * dx + dy * dy;
+        }
+
+        static float BodyCenter(bool cup) => cup ? 75f : 90f;
+        static float BaseHeight(bool cup) => cup ? 29f : 22f;
+        static float RimHeight(bool cup) => cup ? 196f : JugRimHeight;
+        static float BaseRadius(bool cup) => cup ? 20f : 25f;
+
         static bool Span(bool cup, float y, float inset, out float left, out float right)
         {
-            const float y0 = 22f;
-            const float y1 = 216f;
+            float bottom = BaseHeight(cup);
+            float top = RimHeight(cup);
             left = right = 0f;
-            if (y < y0 + inset || y > y1 - inset) return false;
-            float u = (y - y0) / (y1 - y0);
-            float cx = cup ? 72f : 90f;
-            float halfTop = cup ? 50f : 54f;
-            float halfBot = cup ? 35f : 50f;
-            float half = Mathf.Lerp(halfBot, halfTop, u) - inset;
-            const float cap = 20f;
-            if (y < y0 + cap)
+            if (y < bottom + inset || y > top - inset) return false;
+
+            const float topHalfWidth = 53f;
+            float bottomHalfWidth = cup ? topHalfWidth * 0.7f : 47f;
+            float height = (y - bottom) / (top - bottom);
+            float half = Mathf.Lerp(bottomHalfWidth, topHalfWidth, height) - inset;
+            if (cup)
             {
-                float dy = (y0 + cap) - y;
-                float k = Mathf.Sqrt(Mathf.Max(0f, 1f - (dy / cap) * (dy / cap)));
-                half *= k;
+                float belly = Mathf.Sin(height * Mathf.PI) * 2.5f;
+                float rim = Mathf.SmoothStep(0f, 4f, Mathf.InverseLerp(0.84f, 1f, height));
+                half += belly + rim;
             }
-            if (half < 0.6f) return false;
-            left = cx - half;
-            right = cx + half;
+            float radius = BaseRadius(cup) - inset;
+            if (y < bottom + BaseRadius(cup))
+            {
+                float depth = (bottom + BaseRadius(cup) - y) / radius;
+                float curve = Mathf.Sqrt(Mathf.Max(0f, 1f - depth * depth));
+                half -= radius * 0.8f * (1f - curve);
+            }
+            left = BodyCenter(cup) - half;
+            right = BodyCenter(cup) + half;
             return true;
         }
 
-        static bool OnHandle(bool cup, int x, int y, float bodyRight)
+
+        static bool OnHandle(bool cup, float x, float y, float bodyRight)
         {
-            float ecx = cup ? 126f : 140f;
-            const float ecy = 120f;
-            const float erx = 30f;
-            const float ery = 52f;
-            float dx = (x - ecx) / erx;
-            float dy = (y - ecy) / ery;
+            float centerX = cup ? 126f : 140f;
+            float radiusX = cup ? 26f : 30f;
+            float radiusY = cup ? 23f : 52f;
+            float dx = (x - centerX) / radiusX;
+            float dy = (y - (cup ? 104f : 120f)) / radiusY;
             float e = dx * dx + dy * dy;
             return e <= 1f && e >= 0.40f && x >= bodyRight - 8f;
         }
 
-        static bool OnSpout(int x, int y, float bodyLeft)
+        static bool OnSpout(float x, float y, float bodyLeft, float inset)
         {
-            const float rim = 210f;
-            float dx = bodyLeft - x;
-            float dy = y - (rim - 2f);
-            if (dx < -12f || dx > 32f || dy < -8f || dy > 16f) return false;
-            float t = dx < 0f ? 1f : Mathf.Max(0f, 1f - dx / 32f);
-            return Mathf.Abs(dy - 4f) <= 8.5f * t + 1.2f;
-        }
+            float distance = bodyLeft - x;
+            float reach = SpoutReach - inset;
+            if (distance < -13f || distance > reach) return false;
 
-        static bool SpoutInterior(int x, int y, float bodyLeft)
-        {
-            const float rim = 210f;
-            float dx = bodyLeft - x;
-            float dy = y - (rim - 2f);
-            if (dx < -4f || dx > 24f || dy < -3f || dy > 9f) return false;
-            float t = dx < 0f ? 1f : Mathf.Max(0f, 1f - dx / 24f);
-            return Mathf.Abs(dy - 4f) <= 4.2f * t;
+            float endOfBody = SpoutReach - SpoutTipRadius;
+            float along = Mathf.Clamp01(distance / endOfBody);
+            float blend = along * along * (3f - 2f * along);
+            float profileHalfHeight = Mathf.Lerp(10f, SpoutTipRadius, blend);
+            float center = JugRimHeight - profileHalfHeight;
+            float halfHeight = profileHalfHeight - inset;
+            if (distance > endOfBody)
+            {
+                float rounded = (distance - endOfBody) / (SpoutTipRadius - inset);
+                halfHeight *= Mathf.Sqrt(Mathf.Max(0f, 1f - rounded * rounded));
+            }
+            return Mathf.Abs(y - center) <= halfHeight;
         }
     }
 }

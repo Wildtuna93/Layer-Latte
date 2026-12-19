@@ -40,8 +40,8 @@ namespace LayerLatte
             switch (code)
             {
                 case 'E': return new LiquidLook { Base = Hex("3B2314"), Edge = Hex("6A4128"), Accent = Hex("C98A4B"), Mode = 0, SloshScale = 1f };
-                case 'M': return new LiquidLook { Base = Hex("F3EAD8"), Edge = Hex("E4D2B8"), Accent = Hex("F7F1E6"), Mode = 1, SloshScale = 0.35f };
-                case 'F': return new LiquidLook { Base = Hex("FFFDF6"), Edge = Hex("FFFFFF"), Accent = Hex("FFFFFF"), Mode = 2, SloshScale = 0.15f, Jelly = true };
+                case 'M': return new LiquidLook { Base = Hex("FFFFFF"), Edge = Hex("E5E8EB"), Accent = Hex("FFFFFF"), Mode = 1, SloshScale = 0.35f };
+                case 'F': return new LiquidLook { Base = Hex("D9DADD"), Edge = Hex("C8CBD0"), Accent = Hex("F2F4F6"), Mode = 2, SloshScale = 0.15f, Jelly = true };
                 case 'S': return new LiquidLook { Base = Hex("94512D"), Edge = Hex("B8693D"), Accent = Hex("5A2E17"), Mode = 3, SloshScale = 0.6f };
                 case 'K': return new LiquidLook { Base = Hex("E3A33B"), Edge = Hex("F6C873"), Accent = Hex("FFF1C9"), Mode = 4, SloshScale = 1f };
                 case 'G': return new LiquidLook { Base = Hex("7BB046"), Edge = Hex("A6D277"), Accent = Hex("3E6B28"), Mode = 5, SloshScale = 1f };

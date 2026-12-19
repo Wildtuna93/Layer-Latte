@@ -25,7 +25,8 @@ namespace LayerLatte
                 App.Save.drinksServed.ToString(),
                 App.Save.layersPoured.ToString(),
                 Perfect().ToString(),
-                fav == null ? Strings.FavoriteEmpty : Strings.Drink(fav)
+                fav == null ? Strings.FavoriteEmpty : Strings.Drink(fav),
+                App.Save.endlessBest.ToString()
             };
             if (values != null)
                 for (int i = 0; i < values.Length && i < numbers.Length; i++)
@@ -109,7 +110,8 @@ namespace LayerLatte
                 App.Save.drinksServed.ToString(),
                 App.Save.layersPoured.ToString(),
                 Perfect().ToString(),
-                fav == null ? Strings.FavoriteEmpty : Strings.Drink(fav)
+                fav == null ? Strings.FavoriteEmpty : Strings.Drink(fav),
+                App.Save.endlessBest.ToString()
             };
             for (int i = 0; i < 6; i++)
             {

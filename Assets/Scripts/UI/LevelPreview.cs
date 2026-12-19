@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace LayerLatte
@@ -12,6 +13,7 @@ namespace LayerLatte
         [SerializeField] VesselWidget jugPrefab;
         [SerializeField] RectTransform[] guestSlots;
         [SerializeField] RectTransform[] jugSlots;
+        [SerializeField] GameScreen layoutSource;
 
         [System.NonSerialized] List<GameObject> spawned = new List<GameObject>();
 
@@ -24,28 +26,30 @@ namespace LayerLatte
             var level = catalog.Get(Mathf.Clamp(levelNumber, 1, 30));
             if (level == null) return;
             var board = BoardState.FromLevel(level, catalog);
-            int guests = board.DrinkIds.Length;
-            for (int i = 0; i < guestSlots.Length; i++)
+            var guests = layoutSource != null ? layoutSource.PickGuestSlots(board.DrinkIds.Length)
+                : GuestSlots.Take(board.DrinkIds.Length).ToArray();
+            GameScreen.SetSpawnSlots(GuestSlots, guests);
+            for (int i = 0; i < guests.Length; i++)
             {
-                if (guestSlots[i] == null) continue;
-                guestSlots[i].gameObject.SetActive(i < guests);
-                if (i >= guests) continue;
-                var card = Spawn(guestPrefab, guestSlots[i]);
-                int guestIndex = (level.Id - 1 + i) % 6;
+                if (guests[i] == null) continue;
+                var order = layoutSource != null ? layoutSource.CardMountFor(guests[i]) : guests[i];
+                var card = Spawn(guestPrefab, order);
+                int guestIndex = GameScreen.GuestForLevel(level.Id, i);
                 card.Present(guestIndex, board.DrinkIds[i], board.Recipe[i], i * 0.7f);
                 card.Refresh(0, false);
-                var cup = Spawn(cupPrefab, guestSlots[i]);
+                var cup = Spawn(cupPrefab, guests[i]);
                 cup.Index = i;
                 cup.Prepare();
                 cup.ShowCup(board.Recipe[i], 0, board.Recipe[i].Length >= 5);
             }
-            int jugs = board.Jugs.Count;
-            for (int i = 0; i < jugSlots.Length; i++)
+            var jugs = layoutSource != null ? layoutSource.PickJugSlots(board.Jugs.Count)
+                : JugSlots.Take(board.Jugs.Count).ToArray();
+            GameScreen.SetSpawnSlots(JugSlots, jugs);
+            Canvas.ForceUpdateCanvases();
+            for (int i = 0; i < jugs.Length; i++)
             {
-                if (jugSlots[i] == null) continue;
-                jugSlots[i].gameObject.SetActive(i < jugs);
-                if (i >= jugs) continue;
-                var jug = Spawn(jugPrefab, jugSlots[i]);
+                if (jugs[i] == null) continue;
+                var jug = Spawn(jugPrefab, jugs[i]);
                 jug.Index = i;
                 jug.Prepare();
                 jug.ShowJug(board.Jugs[i], board.Capacity);
@@ -54,16 +58,17 @@ namespace LayerLatte
 
         public void Clear()
         {
-            Sweep(guestSlots);
-            Sweep(jugSlots);
+            Sweep(GuestSlots);
+            Sweep(JugSlots);
+            if (layoutSource != null) Sweep(GuestSlots.Select(layoutSource.CardMountFor));
             if (spawned != null)
             {
                 for (int i = 0; i < spawned.Count; i++)
                     if (spawned[i] != null) DestroyImmediate(spawned[i]);
                 spawned.Clear();
             }
-            Activate(guestSlots);
-            Activate(jugSlots);
+            Activate(GuestSlots);
+            Activate(JugSlots);
         }
 
         T Spawn<T>(T prefab, RectTransform slot) where T : Component
@@ -77,25 +82,29 @@ namespace LayerLatte
             return instance;
         }
 
-        static void Sweep(RectTransform[] slots)
+        IEnumerable<RectTransform> GuestSlots => layoutSource != null ? layoutSource.AllGuestSlots()
+            : guestSlots ?? System.Array.Empty<RectTransform>();
+
+        IEnumerable<RectTransform> JugSlots => layoutSource != null ? layoutSource.AllJugSlots()
+            : jugSlots ?? System.Array.Empty<RectTransform>();
+
+        static void Sweep(IEnumerable<RectTransform> slots)
         {
-            if (slots == null) return;
-            for (int s = 0; s < slots.Length; s++)
+            foreach (var slot in slots)
             {
-                if (slots[s] == null) continue;
-                for (int i = slots[s].childCount - 1; i >= 0; i--)
+                if (slot == null) continue;
+                for (int i = slot.childCount - 1; i >= 0; i--)
                 {
-                    var child = slots[s].GetChild(i).gameObject;
+                    var child = slot.GetChild(i).gameObject;
                     if ((child.hideFlags & HideFlags.DontSave) != 0) DestroyImmediate(child);
                 }
             }
         }
 
-        static void Activate(RectTransform[] slots)
+        static void Activate(IEnumerable<RectTransform> slots)
         {
-            if (slots == null) return;
-            for (int i = 0; i < slots.Length; i++)
-                if (slots[i] != null) slots[i].gameObject.SetActive(true);
+            foreach (var slot in slots)
+                if (slot != null) slot.gameObject.SetActive(true);
         }
     }
 }

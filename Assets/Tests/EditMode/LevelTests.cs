@@ -41,14 +41,19 @@ namespace LayerLatte
 
         [Test]
         [Timeout(180000)]
-        public void SolverMatchesMinMoves()
+        public void ShortestSolutionEarnsThreeStarsOnEveryLevel()
         {
             for (int i = 0; i < catalog.Levels.Count; i++)
             {
                 var level = catalog.Levels[i];
                 var board = BoardState.FromLevel(level, catalog);
                 int moves = CountMoves(board);
+                Assert.Greater(moves, 0, "level " + level.Id + " must be solvable");
                 Assert.AreEqual(level.MinMoves, moves, "level " + level.Id);
+                Assert.LessOrEqual(moves, level.MoveLimit, "level " + level.Id);
+                Assert.IsTrue(board.IsWin, "level " + level.Id);
+                Assert.AreEqual(3, board.Stars(), "earned stars for level " + level.Id);
+                Assert.AreEqual(3, board.ForecastStars(), "preview stars for level " + level.Id);
             }
         }
 
@@ -84,6 +89,118 @@ namespace LayerLatte
         }
 
         [Test]
+        public void StackedSameLiquidPoursTogether()
+        {
+            var board = new BoardState();
+            board.Capacity = 4;
+            board.Recipe = new[] { new[] { 'E', 'M', 'M' } };
+            board.Filled = new[] { 1 };
+            board.Jugs.Add(Stack('E', 'M', 'M'));
+            board.Jugs.Add(Stack('M'));
+            var intoJug = new PourMove(0, PourKind.Jug, 1);
+            Assert.AreEqual(2, board.Amount(intoJug));
+            board.Commit(intoJug);
+            Assert.AreEqual(1, board.Jugs[0].Count);
+            Assert.AreEqual('E', board.Jugs[0][0].Code);
+            Assert.AreEqual(3, board.Jugs[1].Count);
+            Assert.AreEqual(1, board.MovesUsed);
+
+            board = new BoardState();
+            board.Capacity = 4;
+            board.Recipe = new[] { new[] { 'F', 'F' } };
+            board.Filled = new[] { 0 };
+            board.Jugs.Add(Stack('E', 'F', 'F'));
+            var intoCup = new PourMove(0, PourKind.Cup, 0);
+            Assert.AreEqual(2, board.Amount(intoCup));
+            var record = board.Commit(intoCup);
+            Assert.AreEqual(2, board.Filled[0]);
+            Assert.AreEqual(1, board.Jugs[0].Count);
+            board.Revert(record);
+            Assert.AreEqual(0, board.Filled[0]);
+            Assert.AreEqual(3, board.Jugs[0].Count);
+            Assert.AreEqual('F', board.Jugs[0][2].Code);
+
+            board = new BoardState();
+            board.Capacity = 4;
+            board.Recipe = new[] { new[] { 'E', 'M', 'F' } };
+            board.Filled = new[] { 1 };
+            board.EnsurePoured();
+            board.Poured[0][0] = 'E';
+            board.Jugs.Add(Stack('S', 'M', 'M'));
+            var latte = new PourMove(0, PourKind.Cup, 0);
+            Assert.IsFalse(board.CanPourCup(0, 0));
+            Assert.IsTrue(board.CanPourCup(0, 0, requireRecipe: false));
+            Assert.AreEqual(2, board.Amount(latte));
+            board.Commit(latte);
+            Assert.AreEqual(3, board.Filled[0]);
+            Assert.AreEqual('M', board.Poured[0][1]);
+            Assert.AreEqual('M', board.Poured[0][2]);
+            Assert.AreEqual(1, board.Jugs[0].Count);
+            Assert.IsTrue(board.OrderFailed());
+            Assert.IsFalse(board.IsWin);
+        }
+
+        [TestCase(PourKind.Jug)]
+        [TestCase(PourKind.Cup)]
+        public void AHiddenMatchingLayerNeedsItsOwnPour(PourKind kind)
+        {
+            var board = new BoardState();
+            board.HiddenLayers = true;
+            board.Recipe = new[] { new[] { 'M', 'M' } };
+            board.Filled = new[] { 0 };
+            board.Jugs.Add(Stack('M', 'M', 'M'));
+            board.Jugs[0][0].Revealed = false;
+            board.Jugs[0][1].Revealed = false;
+            board.Jugs.Add(new List<Portion>());
+
+            var pour = new PourMove(0, kind, kind == PourKind.Jug ? 1 : 0);
+            Assert.AreEqual(1, board.Amount(pour));
+            Assert.IsTrue(board.Can(pour));
+            var record = board.Commit(pour);
+
+            Assert.AreEqual(1, record.Portions.Length);
+            Assert.IsTrue(board.Jugs[0][1].Revealed);
+            Assert.IsFalse(board.Jugs[0][0].Revealed);
+            Assert.AreEqual(1, board.Amount(pour));
+            if (kind == PourKind.Cup) Assert.AreEqual(1, board.Filled[0]);
+            else Assert.AreEqual(1, board.Jugs[1].Count);
+        }
+
+        [Test]
+        public void HintCanUseVisibleMilkWithoutCommittingTheHiddenMilk()
+        {
+            var board = new BoardState();
+            board.HiddenLayers = true;
+            board.Recipe = new[] { new[] { 'M', 'F', 'M' } };
+            board.Filled = new[] { 0 };
+            board.Jugs.Add(Stack('M', 'M'));
+            board.Jugs[0][0].Revealed = false;
+            board.Jugs.Add(Stack('F'));
+
+            Assert.IsTrue(Solver.TryBestMove(board, out var first));
+            Assert.AreEqual(PourKind.Cup, first.Kind);
+            Assert.AreEqual(0, first.From);
+            Assert.AreEqual(1, board.Amount(first));
+            board.Commit(first);
+            Assert.AreEqual(3, CountMoves(board));
+            Assert.IsTrue(board.IsWin);
+        }
+
+        [Test]
+        public void WrongFirstLayerCanBePouredWithoutRecipeProtection()
+        {
+            var board = BoardState.FromLevel(catalog.Get(6), catalog);
+            var move = new PourMove(0, PourKind.Cup, 0);
+            Assert.IsFalse(board.CanPourCup(0, 0));
+            Assert.IsTrue(board.CanPourCup(0, 0, requireRecipe: false));
+            Assert.AreEqual(1, board.Amount(move));
+            board.Commit(move);
+            Assert.AreEqual('F', board.Poured[0][0]);
+            Assert.AreEqual(1, board.MovesUsed);
+            Assert.IsTrue(board.OrderFailed());
+        }
+
+        [Test]
         public void StarsFollowThresholdsAndExtraMovesCap()
         {
             var board = BoardState.FromLevel(catalog.Get(1), catalog);
@@ -113,9 +230,12 @@ namespace LayerLatte
             return board.MovesUsed;
         }
 
-        static List<Portion> Stack(char code)
+        static List<Portion> Stack(params char[] codes)
         {
-            return new List<Portion> { new Portion { Code = code, Id = 1, Revealed = true } };
+            var stack = new List<Portion>();
+            for (int i = 0; i < codes.Length; i++)
+                stack.Add(new Portion { Code = codes[i], Id = i + 1, Revealed = true });
+            return stack;
         }
 
         static void Add(Dictionary<char, int> map, char code)

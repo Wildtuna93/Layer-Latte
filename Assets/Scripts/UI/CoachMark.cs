@@ -22,9 +22,7 @@ namespace LayerLatte
             {
                 mark.shades[i] = Ui.Image(root, "Shade" + i, Art.Rounded(4, 4, 0, Color.white));
                 mark.shades[i].color = new Color(0f, 0f, 0f, 0.6f);
-                var click = mark.shades[i].gameObject.AddComponent<Clicker>();
-                int index = i;
-                click.Handler = () => mark.ShadeTap();
+                mark.shades[i].gameObject.AddComponent<Clicker>();
             }
             var bubbleImage = Ui.Image(root, "Bubble", Art.Rounded(48, 48, 28, Color.white));
             mark.bubble = bubbleImage.rectTransform;
@@ -45,7 +43,12 @@ namespace LayerLatte
             label.text = text;
             gameObject.SetActive(true);
             transform.SetAsLastSibling();
-            for (int i = 0; i < shades.Length; i++) shades[i].gameObject.SetActive(true);
+            foreach (var shade in shades)
+            {
+                if (shade.TryGetComponent<Clicker>(out var clicker))
+                    clicker.Handler = ShadeTap;
+                shade.gameObject.SetActive(true);
+            }
             if (hole == null || tapAnywhere)
             {
                 CoverAll();

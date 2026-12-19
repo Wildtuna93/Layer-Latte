@@ -1,5 +1,5 @@
 {
- "version": 1,
+ "version": 2,
  "ingredients": {
   "E": "espresso",
   "M": "milk",
@@ -153,8 +153,8 @@
    "jugs": [
     [],
     [
-     "F",
      "E",
+     "F",
      "E",
      "F"
     ],
@@ -172,7 +172,8 @@
     9,
     7
    ],
-   "tutorial": false
+   "tutorial": false,
+   "layoutRevision": 1
   },
   {
    "id": 5,
@@ -233,12 +234,12 @@
    ],
    "jugCapacity": 4,
    "hiddenLayers": false,
-   "minMoves": 7,
-   "moveLimit": 11,
+   "minMoves": 6,
+   "moveLimit": 10,
    "stars": [
-    11,
-    9,
-    7
+    10,
+    8,
+    6
    ],
    "tutorial": false
   },
@@ -267,12 +268,12 @@
    ],
    "jugCapacity": 4,
    "hiddenLayers": false,
-   "minMoves": 7,
-   "moveLimit": 11,
+   "minMoves": 6,
+   "moveLimit": 10,
    "stars": [
-    11,
-    9,
-    7
+    10,
+    8,
+    6
    ],
    "tutorial": false
   },
@@ -301,12 +302,12 @@
    ],
    "jugCapacity": 4,
    "hiddenLayers": false,
-   "minMoves": 7,
-   "moveLimit": 11,
+   "minMoves": 6,
+   "moveLimit": 10,
    "stars": [
-    11,
-    9,
-    7
+    10,
+    8,
+    6
    ],
    "tutorial": false
   },
@@ -358,25 +359,26 @@
     [],
     [
      "E",
-     "E",
+     "F",
      "F"
     ],
     [
-     "F",
+     "E",
      "F",
      "M"
     ]
    ],
    "jugCapacity": 4,
    "hiddenLayers": false,
-   "minMoves": 7,
-   "moveLimit": 11,
+   "minMoves": 6,
+   "moveLimit": 10,
    "stars": [
-    11,
-    9,
-    7
+    10,
+    8,
+    6
    ],
-   "tutorial": false
+   "tutorial": false,
+   "layoutRevision": 1
   },
   {
    "id": 11,
@@ -488,8 +490,8 @@
     ],
     [
      "E",
-     "E",
      "S",
+     "E",
      "M"
     ]
    ],
@@ -502,7 +504,8 @@
     11,
     10
    ],
-   "tutorial": false
+   "tutorial": false,
+   "layoutRevision": 1
   },
   {
    "id": 14,
@@ -563,8 +566,8 @@
     [
      "S",
      "E",
-     "E",
-     "F"
+     "F",
+     "E"
     ],
     [],
     [
@@ -579,14 +582,15 @@
    ],
    "jugCapacity": 4,
    "hiddenLayers": false,
-   "minMoves": 11,
-   "moveLimit": 12,
+   "minMoves": 10,
+   "moveLimit": 11,
    "stars": [
-    12,
-    12,
-    11
+    11,
+    11,
+    10
    ],
-   "tutorial": false
+   "tutorial": false,
+   "layoutRevision": 1
   },
   {
    "id": 16,
@@ -736,9 +740,9 @@
     [],
     [
      "E",
-     "E",
+     "M",
      "S",
-     "M"
+     "E"
     ],
     [
      "E",
@@ -754,7 +758,8 @@
     11,
     10
    ],
-   "tutorial": false
+   "tutorial": false,
+   "layoutRevision": 1
   },
   {
    "id": 20,
@@ -830,21 +835,22 @@
     ],
     [
      "G",
-     "G",
      "M",
+     "G",
      "M"
     ]
    ],
    "jugCapacity": 4,
    "hiddenLayers": true,
-   "minMoves": 13,
+   "minMoves": 12,
    "moveLimit": 16,
    "stars": [
     16,
     14,
-    13
+    12
    ],
-   "tutorial": false
+   "tutorial": false,
+   "layoutRevision": 1
   },
   {
    "id": 22,
@@ -1073,12 +1079,12 @@
    ],
    "jugCapacity": 4,
    "hiddenLayers": true,
-   "minMoves": 12,
-   "moveLimit": 15,
+   "minMoves": 11,
+   "moveLimit": 14,
    "stars": [
-    15,
-    13,
-    12
+    14,
+    12,
+    11
    ],
    "tutorial": false
   },
@@ -1121,12 +1127,12 @@
    ],
    "jugCapacity": 4,
    "hiddenLayers": true,
-   "minMoves": 14,
-   "moveLimit": 17,
+   "minMoves": 13,
+   "moveLimit": 16,
    "stars": [
-    17,
-    15,
-    14
+    16,
+    14,
+    13
    ],
    "tutorial": false
   },
@@ -1151,8 +1157,8 @@
      "M"
     ],
     [
-     "F",
      "E",
+     "F",
      "E",
      "M"
     ],
@@ -1172,7 +1178,8 @@
     13,
     12
    ],
-   "tutorial": false
+   "tutorial": false,
+   "layoutRevision": 1
   },
   {
    "id": 29,
@@ -1205,22 +1212,23 @@
      "M"
     ],
     [
-     "F",
      "E",
+     "F",
      "E",
      "M"
     ]
    ],
    "jugCapacity": 4,
    "hiddenLayers": true,
-   "minMoves": 14,
-   "moveLimit": 17,
+   "minMoves": 13,
+   "moveLimit": 16,
    "stars": [
-    17,
-    15,
-    14
+    16,
+    14,
+    13
    ],
-   "tutorial": false
+   "tutorial": false,
+   "layoutRevision": 1
   },
   {
    "id": 30,
@@ -1266,5 +1274,6 @@
    ],
    "tutorial": false
   }
- ]
+ ],
+ "pourRule": "pour moves all consecutive identical top layers that fit (into jug: up to capacity; into guest cup: as many as match the next recipe layers)"
 }

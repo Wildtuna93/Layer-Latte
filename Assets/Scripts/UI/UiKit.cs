@@ -96,11 +96,13 @@ namespace LayerLatte
 
         public static RectTransform RoundButton(Transform parent, string icon, float size, Action onClick)
         {
-            var image = Image(parent, icon + " Round", Sprites.BtnRound != null ? Sprites.BtnRound : Art.Circle(64, Color.white));
+            var art = Sprites.BtnIcon != null ? Sprites.BtnIcon : Sprites.BtnRound;
+            var image = Image(parent, icon + " Round", art != null ? art : Art.Circle(64, Color.white));
             var rt = image.rectTransform;
             rt.sizeDelta = new Vector2(size, size);
-            image.color = Sprites.BtnRound != null ? Color.white : Palette.Panel;
-            image.preserveAspect = Sprites.BtnRound != null;
+            image.color = art != null ? Color.white : Palette.Panel;
+            if (art != null && art.border.sqrMagnitude > 0f) image.type = UnityEngine.UI.Image.Type.Sliced;
+            else image.preserveAspect = art != null;
             var text = Text(rt, icon, size * 0.42f, Palette.Text, Fonts.Icon, TextAlignmentOptions.Center);
             Stretch(text.rectTransform);
             var click = image.gameObject.AddComponent<Clicker>();

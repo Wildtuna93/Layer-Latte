@@ -11,6 +11,7 @@ namespace LayerLatte
         public static Sprite BtnPrimary;
         public static Sprite BtnSecondary;
         public static Sprite BtnRound;
+        public static Sprite BtnIcon;
         public static Sprite Ribbon;
         public static Sprite Panel;
         public static Sprite LevelOpen;
@@ -25,8 +26,15 @@ namespace LayerLatte
         public static Sprite WinCups;
         public static Sprite LoseSpill;
         public static Sprite Machine;
-        public static readonly Sprite[] Wait = new Sprite[6];
-        public static readonly Sprite[] Happy = new Sprite[6];
+        public static Sprite IngEspresso;
+        public static Sprite IngMilk;
+        public static Sprite IngFoam;
+        public static Sprite IngChocolate;
+        public static Sprite IngCaramel;
+        public static Sprite IngMatcha;
+        public static Sprite IngBerry;
+        public static readonly Sprite[] Wait = new Sprite[Strings.GuestNames.Length];
+        public static readonly Sprite[] Happy = new Sprite[Strings.GuestNames.Length];
 
         public static void Load()
         {
@@ -34,9 +42,11 @@ namespace LayerLatte
             Logo = Get("logo");
             BgMenu = Get("bg_menu");
             BgGame = Get("bg_game");
-            BtnPrimary = Get("btn_primary");
-            BtnSecondary = Get("btn_secondary");
+            // Square code-drawn buttons first (Assets/Editor/ButtonArt.cs), old art as fallback.
+            BtnPrimary = Get("btn_square_primary") ?? Get("btn_primary");
+            BtnSecondary = Get("btn_square_secondary") ?? Get("btn_secondary");
             BtnRound = Get("btn_round");
+            BtnIcon = Get("btn_square_icon") ?? BtnRound;
             Ribbon = Get("ribbon_title");
             Panel = Get("panel_popup");
             LevelOpen = Get("level_open");
@@ -51,11 +61,18 @@ namespace LayerLatte
             WinCups = Get("win_cups");
             LoseSpill = Get("lose_spill");
             Machine = Get("deco_machine");
-            string[] names = { "emma", "jack", "rose", "leo", "maya", "oliver" };
-            for (int i = 0; i < names.Length; i++)
+            IngEspresso = Get("ing_espresso");
+            IngMilk = Get("ing_milk");
+            IngFoam = Get("ing_foam");
+            IngChocolate = Get("ing_chocolate");
+            IngCaramel = Get("ing_caramel");
+            IngMatcha = Get("ing_matcha");
+            IngBerry = Get("ing_berry");
+            for (int i = 0; i < Strings.GuestNames.Length; i++)
             {
-                Wait[i] = Get("guest_" + names[i] + "_wait");
-                Happy[i] = Get("guest_" + names[i] + "_happy");
+                string guestFile = "guest_" + Strings.GuestNames[i].ToLowerInvariant();
+                Wait[i] = Get(guestFile + "_wait");
+                Happy[i] = Get(guestFile + "_happy");
             }
         }
 
@@ -66,6 +83,21 @@ namespace LayerLatte
             Ui.Stretch(bg.rectTransform);
             if (sprite != null) bg.color = Color.white;
             return bg;
+        }
+
+        public static Sprite Ingredient(char code)
+        {
+            switch (code)
+            {
+                case 'E': return IngEspresso;
+                case 'M': return IngMilk;
+                case 'F': return IngFoam;
+                case 'S': return IngChocolate;
+                case 'K': return IngCaramel;
+                case 'G': return IngMatcha;
+                case 'B': return IngBerry;
+                default: return null;
+            }
         }
 
         static Sprite Get(string name)

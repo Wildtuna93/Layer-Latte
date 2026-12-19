@@ -93,6 +93,9 @@ namespace LayerLatte
                         else if (!action.Primary && secondarySprite != null) buttonFaces[i].sprite = secondarySprite;
                     }
                     if (buttonLabels == null || i >= buttonLabels.Length || buttonLabels[i] == null) continue;
+                    var captions = buttonSlots[i].GetComponentsInChildren<TMP_Text>(true);
+                    for (int t = 0; t < captions.Length; t++)
+                        if (captions[t] != buttonLabels[i]) captions[t].gameObject.SetActive(false);
                     buttonLabels[i].text = action.Label;
                     if (IsIcon(action.Label))
                     {

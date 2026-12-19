@@ -28,11 +28,63 @@ namespace LayerLatte
             if (howClick != null) howClick.Handler = how;
             if (starLabel != null) starLabel.text = Strings.StarCount(SaveService.TotalStars(App.Save));
             if (playSubtitle != null) playSubtitle.text = Strings.Level(NextLevel());
+            BindServiceButtons();
             StopAllCoroutines();
             if (playButton != null) StartCoroutine(Breathe(playButton));
             if (decorCups == null) return;
             for (int i = 0; i < decorCups.Length; i++)
-                if (decorCups[i] != null) StartCoroutine(Idle(decorCups[i]));
+            {
+                var cup = decorCups[i];
+                if (cup != null && cup.gameObject.activeSelf) StartCoroutine(Idle(cup));
+            }
+        }
+
+        void BindServiceButtons()
+        {
+            var endless = transform.Find("Endless Button") as RectTransform;
+            if (endless == null)
+            {
+                endless = Ui.Button(transform, Strings.Endless, new Vector2(640f, 156f), false, null);
+                Pin(endless, 340f, endless.sizeDelta);
+            }
+            var shift = transform.Find("Shift Button") as RectTransform;
+            if (shift == null)
+            {
+                shift = Instantiate(endless, transform, false);
+                shift.name = "Shift Button";
+                var center = endless.anchoredPosition;
+                const float gap = 24f;
+                float width = (endless.sizeDelta.x - gap) * 0.5f;
+                float offset = (width + gap) * 0.5f;
+                endless.sizeDelta = shift.sizeDelta = new Vector2(width, endless.sizeDelta.y);
+                endless.anchoredPosition = center + Vector2.left * offset;
+                shift.anchoredPosition = center + Vector2.right * offset;
+
+                var title = shift.GetComponentInChildren<TMP_Text>(true);
+                title.text = Strings.TimedShift;
+                var titleRect = title.rectTransform;
+                titleRect.anchorMin = new Vector2(0.1f, 0.43f);
+                titleRect.anchorMax = new Vector2(0.9f, 0.82f);
+                titleRect.offsetMin = titleRect.offsetMax = Vector2.zero;
+                if (shift.Find("Best") == null)
+                {
+                    var detail = Ui.Text(shift, "", 27, Palette.TextSoft, Fonts.Body, TextAlignmentOptions.Center);
+                    detail.name = "Best";
+                    detail.rectTransform.anchorMin = new Vector2(0.1f, 0.12f);
+                    detail.rectTransform.anchorMax = new Vector2(0.9f, 0.43f);
+                    detail.rectTransform.offsetMin = detail.rectTransform.offsetMax = Vector2.zero;
+                }
+            }
+
+            endless.GetComponent<Clicker>().Handler = () => MainController.Instance?.PlayEndless();
+            shift.GetComponent<Clicker>().Handler = () => MainController.Instance?.PlayShift();
+            var endlessBest = endless.Find("Best")?.GetComponent<TMP_Text>();
+            if (endlessBest != null)
+                endlessBest.text = App.Save.endlessBest > 0 ? Strings.BestLabel(App.Save.endlessBest) : "";
+            var shiftBest = shift.Find("Best").GetComponent<TMP_Text>();
+            shiftBest.text = App.Save.shiftBest > 0
+                ? Strings.ShiftDuration + " · " + Strings.BestLabel(App.Save.shiftBest)
+                : Strings.ShiftDuration;
         }
 
 #if UNITY_EDITOR
@@ -89,31 +141,6 @@ namespace LayerLatte
                 logo.color = Color.white;
             }
 
-            for (int i = 0; i < 3; i++)
-            {
-                string[] drinks = { "latte", "mocha", "berry_raf" };
-                var cup = VesselWidget.Create(root, true, new Vector2(180f, 280f));
-                var rt = cup.Root;
-                rt.anchorMin = rt.anchorMax = new Vector2(0.26f + i * 0.15f, 0.66f);
-                var recipe = App.Catalog.Recipes[drinks[i]];
-                cup.ShowCup(recipe, recipe.Length, false);
-                cup.OnTap = widget =>
-                {
-                    widget.Kick(14f);
-                    AudioManager.I.Play(Synth.Bloop);
-                };
-                screen.StartCoroutine(screen.Idle(cup));
-            }
-
-            var machine = Ui.Image(root, "Machine", Sprites.Machine != null ? Sprites.Machine : Art.Rounded(48, 48, 28, Palette.Counter));
-            var mr = machine.rectTransform;
-            mr.anchorMin = mr.anchorMax = new Vector2(1f, 0f);
-            mr.pivot = new Vector2(1f, 0f);
-            mr.sizeDelta = new Vector2(210f, 300f);
-            mr.anchoredPosition = new Vector2(-8f, 470f);
-            machine.preserveAspect = Sprites.Machine != null;
-            machine.color = Sprites.Machine != null ? Color.white : Palette.Counter;
-
             const float playCenter = 900f;
             const float levelsCenter = 700f;
             const float howCenter = 520f;
@@ -158,6 +185,7 @@ namespace LayerLatte
             var howBtn = Ui.Button(root, Strings.HowToPlay, new Vector2(640f, 156f), false, how);
             Pin(howBtn, howCenter, new Vector2(640f, 156f));
             howBtn.anchoredPosition = new Vector2(-56f, howCenter);
+            screen.BindServiceButtons();
             return screen;
         }
 
@@ -171,8 +199,7 @@ namespace LayerLatte
 
         static int NextLevel()
         {
-            if (App.Save.current != null) return App.Save.current.levelId;
-            return Mathf.Clamp(App.Save.maxUnlockedLevel, 1, 30);
+            return App.ContinueLevel();
         }
 
         IEnumerator Idle(VesselWidget cup)
