@@ -9,6 +9,7 @@ namespace LayerLatte
         public static readonly Color TextSoft = Hex("7A5A44");
         public static readonly Color Accent = Hex("E0702E");
         public static readonly Color Caramel = Hex("E3A33B");
+        public static readonly Color Gold = Hex("F2C14E");
         public static readonly Color Success = Hex("5FA04E");
         public static readonly Color Danger = Hex("C2452F");
         public static readonly Color Glass = new Color(1f, 1f, 1f, 0.55f);

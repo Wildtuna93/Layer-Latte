@@ -46,6 +46,12 @@ namespace LayerLatte
         public const string Restart = "Restart";
         public const string MainMenu = "Main Menu";
         public const string RestartAsk = "Restart this level?";
+        public const string RestartShiftAsk = "Start a new shift?";
+        public const string LeaveShiftAsk = "Leave the shift?";
+        public const string Leave = "Leave";
+        public static string RestartLevelWarning(int energy) => $"Restarting now counts as a loss.\nYou will lose {energy} energy.";
+        public static string RestartShiftWarning(int energy) => $"This shift ends now. A new one costs {energy} energy.\nCoins earned so far are kept.";
+        public static string LeaveShiftWarning(int energy) => $"This shift ends now and the {energy} energy you spent won't come back.\nCoins earned so far are kept.";
         public const string Cancel = "Cancel";
         public const string OutOfMoves = "Out of moves!";
         public const string TakeFive = "Take 5 more moves and finish the order?";
@@ -85,7 +91,8 @@ namespace LayerLatte
         public const string Vibration = "Vibration";
         public const string ShowMoves = "Show possible moves";
         public const string ResetProgress = "Reset progress";
-        public const string ResetAsk = "Reset all progress? Levels, stars and statistics will be lost.";
+        public const string ResetAsk = "Reset all progress?";
+        public const string ResetWarning = "Levels, stars, coins, guests and statistics will be lost.";
         public const string Reset = "Reset";
         public const string ProgressReset = "Progress reset";
         public const string Version = "v0.1";
@@ -141,6 +148,46 @@ namespace LayerLatte
             }
         }
 
+        public const string Guests = "Guests";
+        public const string GuestNew = "NEW";
+        public const string GuestLocked = "???";
+        public const string Items = "Items";
+        public const string MaxLevel = "Max level";
+        public const string PerkTip1 = "Tips +1 coin per order";
+        public const string PerkPatience15 = "+15% patience in Endless and Shift";
+        public const string PerkTip3 = "Tips +3 coins per order";
+        public const string PerkBest = "+30% patience, double tips for their favorite";
+        public const string NewItem = "New item!";
+        public const string TapToOpen = "Tap to open";
+        public const string Duplicate = "Duplicate";
+        public const string Collect = "Collect";
+        public const string EnergyToastFull = "Energy is full";
+        public const string NotEnoughEnergy = "Not enough energy";
+        public const string EnoughEnergyNow = "You have enough energy now!";
+        public const string Ok = "OK";
+        public const string CoinsEarned = "Coins earned";
+        public const string GoldenBeans = "Golden beans";
+        public const string GuestsMet = "Guests met";
+        public const string BestFriends = "Best friends";
+        public const string ShiftRecord = "Shift best score";
+        public const string ItemsFound = "Items found";
+        public static string GuestsCount(int n) => $"{n} / 12 guests";
+        public static string GuestLockedToast(int n, string name) => $"Collect {n} stars to meet {name}";
+        public static string NewGuest(string name) => $"New guest: {name}!";
+        public static string Favorite(string drink) => $"Favorite: {drink}";
+        public const string EarnFriendship = "Serve their drinks and find their items to earn friendship points.";
+        public static string FriendshipRank(string title) => $"Friendship · {title}";
+        public static string FriendshipProgress(int earned, int needed, string next) => $"{earned} / {needed} FP to {next}";
+        public static string FriendshipUp(string name, string title) => $"{name} is now your {title}!";
+        public static string ItemOwner(string name) => $"{name}'s item";
+        public static string ItemProgress(int n) => $"{n} / 4";
+        public static string SetComplete(int n) => $"Set complete! +{n}";
+        public static string EnergyNext(string time) => $"+1 in {time}";
+        public static string EnergyToastNext(string time) => $"+1 energy in {time}";
+        public static string NeedEnergy(int n) => $"You need {n} energy.";
+        public static string NextEnergyIn(string time) => $"Next energy in {time}";
+        public static string EnergyLoss(int n) => $"Energy −{n}";
+
         // Endless mode
         public const string EndlessTitle = "Endless";
         public const string Endless = "Endless";
@@ -178,6 +225,11 @@ namespace LayerLatte
         public const string ChevronRight = "\uE5CC";
         public const string Replay = "\uE042";
         public const string Grid = "\uE9B0";
+        public const string Bolt = "\uEA0B";
+        public const string Coin = "\uE263";
+        public const string Heart = "\uE87E";
+        public const string Trophy = "\uEA23";
+        public const string Cafe = "\uEB44";
         public const string Touch = "\uE913";
         public const string Undo = "\uE166";
         public const string AddBox = "\uE146";

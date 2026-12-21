@@ -37,6 +37,10 @@ namespace LayerLatte.EditorTools
             WriteCinnamon("garnish_cinnamon");
             WriteMint("garnish_mint");
             WriteMarshmallows("garnish_marshmallows");
+            GenerateCurrencyChip();
+            GenerateCompactHudSprites();
+            GenerateCollectionIcon();
+            GenerateItemTitlePlate();
             AssetDatabase.Refresh();
             foreach (var name in new[] { "btn_square_primary", "btn_square_secondary", "btn_square_icon", "bubble_body", "bubble_tail", "garnish_straw", "garnish_straw_green", "garnish_spoon", "garnish_cherry", "garnish_cream", "garnish_drizzle_caramel", "garnish_drizzle_choco", "garnish_wafer", "garnish_cinnamon", "garnish_mint", "garnish_marshmallows" })
             {
@@ -48,6 +52,96 @@ namespace LayerLatte.EditorTools
                 importer.spriteBorder = (name == "bubble_tail" || name.StartsWith("garnish")) ? Vector4.zero : new Vector4(Border, Border, Border, Border);
                 importer.SaveAndReimport();
             }
+        }
+
+        public static void GenerateCurrencyChip()
+        {
+            Write("chip_currency", Palette.Panel, Palette.Panel, Palette.Panel, Palette.Caramel);
+            string path = Folder + "chip_currency.png";
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            importer.textureType = TextureImporterType.Sprite;
+            importer.spriteImportMode = SpriteImportMode.Single;
+            importer.mipmapEnabled = false;
+            importer.alphaIsTransparency = true;
+            importer.spriteBorder = new Vector4(Border, Border, Border, Border);
+            importer.SaveAndReimport();
+        }
+
+        public static void GenerateCompactHudSprites()
+        {
+            WriteFlatPanel("wallet_chip", 18f, 3f, Palette.Panel, Color.Lerp(Palette.Panel, Palette.Text, 0.64f));
+            WriteFlatPanel("recipe_row", 12f, 0f, Color.white, Color.white);
+        }
+
+        public static void GenerateCollectionIcon()
+        {
+            const string asset = "guest_collection";
+            const int size = 56;
+            var pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float px = x + 0.5f - size * 0.5f;
+                float py = y + 0.5f - size * 0.5f;
+                float body = RoundRect(px, py + 7f, 20f, 15f, 4f);
+                float lid = RoundRect(px, py - 11f, 23f, 8f, 4f);
+                float outside = Mathf.Min(body, lid);
+                if (outside >= 0.5f) continue;
+                float visibleFace = Mathf.Lerp(body, lid, Mathf.Clamp01(0.5f - lid));
+                Color tint = py > 4f ? Gold : Hex("F6D291");
+                if (Mathf.Abs(px) < 3.5f) tint = Hex("FFF4D8");
+                var color = Color.Lerp(tint, Ink, Mathf.Clamp01(visibleFace + 2.8f));
+                color.a = Mathf.Clamp01(0.5f - outside);
+                pixels[y * size + x] = color;
+            }
+            Save(asset, pixels, size, size);
+            string path = Folder + asset + ".png";
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            importer.textureType = TextureImporterType.Sprite;
+            importer.spriteImportMode = SpriteImportMode.Single;
+            importer.alphaIsTransparency = true;
+            importer.mipmapEnabled = false;
+            importer.SaveAndReimport();
+        }
+
+        public static void GenerateItemTitlePlate()
+        {
+            WriteFlatPanel("item_title_plate", 18f, 3f, Palette.Panel,
+                Color.Lerp(Palette.Panel, Palette.Text, 0.72f));
+        }
+
+        static void WriteFlatPanel(string name, float radius, float outline, Color fill, Color edge)
+        {
+            const int size = 64;
+            const float half = size * 0.5f - 1f;
+            var pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float distance = RoundRect(x - half - 0.5f, y - half - 0.5f, half, half, radius);
+                var color = Color.Lerp(fill, edge, Mathf.Clamp01(distance + outline + 0.5f));
+                color.a = Mathf.Clamp01(0.5f - distance);
+                pixels[y * size + x] = color;
+            }
+            Save(name, pixels, size, size);
+
+            string path = Folder + name + ".png";
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            importer.textureType = TextureImporterType.Sprite;
+            importer.spriteImportMode = SpriteImportMode.Single;
+            var textureSettings = new TextureImporterSettings();
+            importer.ReadTextureSettings(textureSettings);
+            textureSettings.spriteMeshType = SpriteMeshType.FullRect;
+            importer.SetTextureSettings(textureSettings);
+            importer.alphaIsTransparency = true;
+            importer.mipmapEnabled = false;
+            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            int border = Mathf.CeilToInt(radius + 2f);
+            importer.spriteBorder = Vector4.one * border;
+            importer.SaveAndReimport();
         }
 
         static void Write(string name, Color top, Color bottom, Color lip, Color line)

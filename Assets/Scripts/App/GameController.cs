@@ -10,13 +10,24 @@ namespace LayerLatte
         [SerializeField] RectTransform pages;
         [SerializeField] GameScreen game;
         [SerializeField] Popup popup;
+        [SerializeField] RecipePopup recipePopup;
         [SerializeField] Popup winPopup;
         [SerializeField] Popup losePopup;
         [SerializeField] Popup pausePopup;
+        // Restart / leave confirmations with the energy warning (Popup_Confirm in the scene).
+        [SerializeField] Popup confirmPopup;
+        [SerializeField] EnergyPopup energyPopup;
+        [SerializeField] CardPopup cardPopup;
+        [SerializeField] LevelRewardView levelRewardView;
+        [SerializeField] RewardAmount serviceReward;
         [SerializeField] ToastView toast;
         [SerializeField] CoachMark coach;
 
         bool built;
+        LevelMetaReward pendingLevelReward;
+        int rewardStars;
+        int? pendingServiceReward;
+        int pendingEnergyLoss;
 
         void Start()
         {
@@ -26,6 +37,12 @@ namespace LayerLatte
             GameScreen.HideHook = HidePopups;
             GameScreen.PopupOpenHook = AnyPopup;
             GameScreen.CoachHook = (text, hole, anywhere, closed) => { if (coach != null) coach.Show(text, hole, anywhere, closed); };
+            game.PresentCards = cardPopup.Show;
+            game.PresentLevelReward = (reward, stars) => { pendingLevelReward = reward; rewardStars = stars; };
+            game.PresentRunReward = coins => pendingServiceReward = coins;
+            game.PresentEnergyLoss = energy => pendingEnergyLoss = energy;
+            game.RequestEnergyPopup = (cost, fromResult, closed) => energyPopup.Open(cost, closed, fromResult ? (Action)GoMenu : null);
+            MetaService.FriendshipRaised = FriendshipToast;
             built = true;
             int id = App.PendingLevel;
             bool resume = App.ResumePending;
@@ -54,6 +71,26 @@ namespace LayerLatte
             }
 #endif
             if (pages != null) Ui.ApplySafe((RectTransform)pages.parent);
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                if (energyPopup.Visible) energyPopup.Close();
+                else if (cardPopup.Visible) cardPopup.Back();
+                else if (recipePopup.Visible) recipePopup.Hide();
+            }
+        }
+
+        void OnDestroy()
+        {
+            if (MetaService.FriendshipRaised == FriendshipToast) MetaService.FriendshipRaised = null;
+        }
+
+        void FriendshipToast(int guest, int level)
+        {
+            var def = MetaService.Data.Guests[guest];
+            if (toast != null)
+                toast.ShowFriendship(Strings.FriendshipUp(def.Name, MetaService.Data.Friendship[level].Title));
+            AudioManager.I?.Play(Synth.LevelUp);
+            Haptics.Pulse(25);
         }
 
         void OnApplicationPause(bool paused)
@@ -72,6 +109,8 @@ namespace LayerLatte
         {
             var level = App.Catalog.Get(id);
             if (level == null) return;
+            int cost = MetaService.EnergyForLevel(id);
+            if (!MetaService.CanAfford(cost)) { energyPopup.Open(cost, GoMenu); return; }
             var fresh = new List<string>();
             if (!resume)
             {
@@ -95,27 +134,7 @@ namespace LayerLatte
             string id = ids[index];
             App.Save.recipesSeen.Add(id);
             App.Persist();
-            var recipe = App.Catalog.Recipes[id];
-            string layers = "";
-            for (int i = 0; i < recipe.Length; i++)
-            {
-                if (i > 0) layers += " → ";
-                layers += Strings.Ingredient(recipe[i]);
-            }
-            popup.Show(Strings.NewRecipe, Strings.Drink(id) + "\n" + layers, () =>
-            {
-                popup.Hide();
-                ShowRecipes(ids, index + 1, level, resume);
-            }, new PopupButton
-            {
-                Label = Strings.GotIt,
-                Primary = true,
-                Handler = () =>
-                {
-                    popup.Hide();
-                    ShowRecipes(ids, index + 1, level, resume);
-                }
-            });
+            recipePopup.Show(id, () => ShowRecipes(ids, index + 1, level, resume));
         }
 
         void StartLevel(LevelDef level, bool resume)
@@ -125,12 +144,7 @@ namespace LayerLatte
             game.RequestMenu = GoMenu;
             game.RequestLevels = GoLevels;
             game.RequestHow = GoHow;
-            game.RequestLevel = next =>
-            {
-                App.PendingLevel = next;
-                App.ResumePending = false;
-                SceneManager.LoadScene("Game");
-            };
+            game.RequestLevel = GoToLevel;
             game.Begin(level, party);
         }
 
@@ -139,17 +153,31 @@ namespace LayerLatte
             game.RequestMenu = GoMenu;
             game.RequestLevels = GoMenu;
             game.RequestHow = GoHow;
-            game.RequestLevel = next =>
-            {
-                App.PendingLevel = next;
-                App.ResumePending = false;
-                SceneManager.LoadScene("Game");
-            };
+            game.RequestLevel = GoToLevel;
             if (mode == ServiceMode.Shift) game.BeginShift();
             else game.BeginEndless();
         }
 
+        void GoToLevel(int next)
+        {
+            int cost = MetaService.EnergyForLevel(next);
+            if (!MetaService.CanAfford(cost)) { energyPopup.Open(cost, null, GoMenu); return; }
+            App.PendingLevel = next;
+            App.ResumePending = false;
+            SceneManager.LoadScene("Game");
+        }
+
         void GoMenu()
+        {
+            if (game != null && game.Active && game.Endless)
+            {
+                game.FinishService(ReturnToMenu);
+                return;
+            }
+            ReturnToMenu();
+        }
+
+        void ReturnToMenu()
         {
             AudioManager.I?.ResumeMusicAfterLoss();
             if (game != null && game.Active) game.SaveParty();
@@ -178,11 +206,32 @@ namespace LayerLatte
 
         void ShowPopup(string title, string body, Action back, PopupButton[] buttons)
         {
+            if (coach != null && coach.Visible) coach.Dismiss();
             Popup view = popup;
-            if (title == Strings.Paused || title == Strings.RestartAsk) view = pausePopup != null ? pausePopup : popup;
+            bool confirm = title == Strings.RestartAsk || title == Strings.RestartShiftAsk || title == Strings.LeaveShiftAsk;
+            if (confirm && confirmPopup != null) view = confirmPopup;
+            else if (title == Strings.Paused || confirm) view = pausePopup != null ? pausePopup : popup;
             else if (title == Strings.OrderComplete) view = winPopup != null ? winPopup : popup;
             else if (title == Strings.Oops || title == Strings.ShiftOver) view = losePopup != null ? losePopup : popup;
-            if (view != null) view.Show(title, body, back, buttons);
+            if (serviceReward != null) serviceReward.gameObject.SetActive(false);
+            if (confirmPopup != null && view != confirmPopup) confirmPopup.Hide();
+            if (view == confirmPopup && pausePopup != null) pausePopup.Hide();
+            if (view != null)
+            {
+                view.SetEnergyLoss(title == Strings.Oops || confirm ? pendingEnergyLoss : 0);
+                view.Show(title, body, back, buttons);
+            }
+            pendingEnergyLoss = 0;
+            if (title == Strings.OrderComplete && pendingLevelReward != null)
+            {
+                levelRewardView.Show(pendingLevelReward, rewardStars);
+                pendingLevelReward = null;
+            }
+            if (title == Strings.ShiftOver && pendingServiceReward.HasValue)
+            {
+                serviceReward.Show(pendingServiceReward.Value);
+                pendingServiceReward = null;
+            }
         }
 
         void HidePopups()
@@ -191,15 +240,18 @@ namespace LayerLatte
             if (winPopup != null) winPopup.Hide();
             if (losePopup != null) losePopup.Hide();
             if (pausePopup != null) pausePopup.Hide();
+            if (confirmPopup != null) confirmPopup.Hide();
         }
 
         bool AnyPopup()
         {
+            if (recipePopup.Visible) return true;
             if (popup != null && popup.Visible) return true;
             if (winPopup != null && winPopup.Visible) return true;
             if (losePopup != null && losePopup.Visible) return true;
             if (pausePopup != null && pausePopup.Visible) return true;
-            return coach != null && coach.Visible;
+            if (confirmPopup != null && confirmPopup.Visible) return true;
+            return energyPopup.Visible || cardPopup.Visible || (coach != null && coach.Visible);
         }
     }
 }

@@ -16,6 +16,8 @@ namespace LayerLatte
         [SerializeField] HowToScreen howTo;
         [SerializeField] StatsScreen statsScreen;
         [SerializeField] SettingsScreen settingsScreen;
+        [SerializeField] GuestsScreen guestsScreen;
+        [SerializeField] EnergyPopup energyPopup;
         [SerializeField] Popup popup;
         [SerializeField] ToastView toast;
         [SerializeField] SplashView splash;
@@ -23,6 +25,7 @@ namespace LayerLatte
         string where = "menu";
         readonly Stack<string> history = new Stack<string>();
         bool built;
+        bool enteringGame;
 
         void Awake()
         {
@@ -74,6 +77,7 @@ namespace LayerLatte
             {
                 Immersive.Apply();
                 if (AudioManager.I != null) AudioManager.I.ResumeFromBackground();
+                if (built && where == "menu") menu.RefreshWallet();
                 return;
             }
             if (AudioManager.I != null) AudioManager.I.PauseForBackground();
@@ -98,6 +102,23 @@ namespace LayerLatte
 
         void StartService(ServiceMode mode)
         {
+            if (enteringGame) return;
+            int price = MetaService.EnergyForService(mode);
+            if (!MetaService.TrySpendEnergy(price))
+            {
+                menu.ShowDenied(mode);
+                energyPopup.Open(price);
+                return;
+            }
+            enteringGame = true;
+            menu.RefreshWallet();
+            Haptics.Pulse(10);
+            StartCoroutine(EnterService(mode));
+        }
+
+        IEnumerator EnterService(ServiceMode mode)
+        {
+            yield return new WaitForSecondsRealtime(0.35f);
             App.PendingServiceMode = mode;
             App.PendingLevel = 0;
             SceneManager.LoadScene("Game");
@@ -112,7 +133,10 @@ namespace LayerLatte
 
         public void OpenLevel(int id, bool resume)
         {
-            if (App.Catalog.Get(id) == null) return;
+            if (enteringGame || App.Catalog.Get(id) == null) return;
+            int cost = MetaService.EnergyForLevel(id);
+            if (!MetaService.CanAfford(cost)) { energyPopup.Open(cost); return; }
+            enteringGame = true;
             App.PendingLevel = id;
             App.ResumePending = resume;
             SceneManager.LoadScene("Game");
@@ -140,21 +164,20 @@ namespace LayerLatte
             if (backTo == "game")
             {
                 var party = App.Save.current;
-                if (party != null && party.levelId >= 1)
-                {
-                    App.PendingLevel = party.levelId;
-                    App.ResumePending = true;
-                }
-                else
-                {
-                    App.PendingLevel = App.ContinueLevel();
-                    App.ResumePending = false;
-                }
-                SceneManager.LoadScene("Game");
+                bool resume = party != null && party.levelId >= 1;
+                OpenLevel(resume ? party.levelId : App.ContinueLevel(), resume);
                 return;
             }
             if (backTo == "settings") ShowSettings("menu");
             else ShowMenu();
+        }
+
+        public void ShowGuests()
+        {
+            where = "guests";
+            ShowOnly(guestsScreen.gameObject);
+            guestsScreen.Open(ShowMenu, Toast);
+            menu.RefreshGuestNotice();
         }
 
         public void ShowStats()
@@ -173,7 +196,7 @@ namespace LayerLatte
 
         void ConfirmReset()
         {
-            popup.Show(Strings.ResetAsk, "", () => popup.Hide(),
+            popup.Show(Strings.ResetAsk, Strings.ResetWarning, () => popup.Hide(),
                 new PopupButton
                 {
                     Label = Strings.Reset,
@@ -193,7 +216,13 @@ namespace LayerLatte
 
         public void Back()
         {
+            if (energyPopup != null && energyPopup.Visible) { energyPopup.Close(); return; }
             if (popup != null && popup.Visible) { popup.Hide(); return; }
+            if (where == "guests")
+            {
+                if (!guestsScreen.CloseDetail()) ShowMenu();
+                return;
+            }
             if (where == "menu")
             {
                 popup.Show(Strings.LeaveCafe, "", () => popup.Hide(),
@@ -212,6 +241,7 @@ namespace LayerLatte
             if (howTo != null) howTo.gameObject.SetActive(false);
             if (statsScreen != null) statsScreen.gameObject.SetActive(false);
             if (settingsScreen != null) settingsScreen.gameObject.SetActive(false);
+            if (guestsScreen != null) guestsScreen.gameObject.SetActive(false);
             if (splash != null) splash.gameObject.SetActive(false);
         }
 
@@ -222,6 +252,7 @@ namespace LayerLatte
             if (howTo != null) howTo.gameObject.SetActive(howTo.gameObject == screen);
             if (statsScreen != null) statsScreen.gameObject.SetActive(statsScreen.gameObject == screen);
             if (settingsScreen != null) settingsScreen.gameObject.SetActive(settingsScreen.gameObject == screen);
+            if (guestsScreen != null) guestsScreen.gameObject.SetActive(guestsScreen.gameObject == screen);
             if (splash != null && splash.gameObject != screen) splash.gameObject.SetActive(false);
             if (screen != null) screen.SetActive(true);
         }

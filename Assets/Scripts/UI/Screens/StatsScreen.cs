@@ -11,12 +11,21 @@ namespace LayerLatte
     {
         [SerializeField] Clicker backClick;
         [SerializeField] TMP_Text[] values;
+        [SerializeField] TMP_Text[] metaValues;
+        [SerializeField] ScrollRect scroll;
         [SerializeField] TMP_Text[] recipeLabels;
         [SerializeField] string[] recipeIds;
+        [SerializeField] Image[] recipePlates;
+        [SerializeField] Clicker[] recipeClicks;
+        [SerializeField] RecipePopup recipePopup;
+
+        static readonly Color OpenPlate = Color.white;
+        static readonly Color LockedPlate = new Color(0.85f, 0.78f, 0.7f, 1f);
 
         public void Open(Action back)
         {
             if (backClick != null) backClick.Handler = back;
+            if (recipePopup != null) recipePopup.Hide();
             string fav = SaveService.Favorite(App.Save);
             string[] numbers =
             {
@@ -26,18 +35,48 @@ namespace LayerLatte
                 App.Save.layersPoured.ToString(),
                 Perfect().ToString(),
                 fav == null ? Strings.FavoriteEmpty : Strings.Drink(fav),
-                App.Save.endlessBest.ToString()
+                MetaService.RunCoins(App.Save.endlessBest).ToString()
             };
             if (values != null)
                 for (int i = 0; i < values.Length && i < numbers.Length; i++)
                     if (values[i] != null) values[i].text = numbers[i];
+            if (scroll != null) scroll.content.anchoredPosition = Vector2.zero;
+            if (metaValues != null)
+            {
+                var save = App.Save;
+                var meta = MetaService.Data;
+                int bestFriends = save.guests.FindAll(guest => guest.level == meta.Friendship.Length - 1).Count;
+                string[] progress =
+                {
+                    save.coinsEarnedTotal.ToString(), save.beans.ToString(),
+                    MetaService.UnlockedGuests().Count + " / " + meta.Guests.Length,
+                    bestFriends.ToString(), save.cardsFoundTotal + " / " + (meta.Guests.Length * 4),
+                    MetaService.RunCoins(save.shiftBest).ToString()
+                };
+                for (int i = 0; i < metaValues.Length && i < progress.Length; i++)
+                    metaValues[i].text = progress[i];
+            }
             if (recipeLabels == null || recipeIds == null) return;
             for (int i = 0; i < recipeLabels.Length && i < recipeIds.Length; i++)
             {
                 if (recipeLabels[i] == null) continue;
-                int count = SaveService.CountOf(App.Save, recipeIds[i]);
-                recipeLabels[i].text = count > 0 ? Strings.Drink(recipeIds[i]) : Strings.Unknown;
+                string id = recipeIds[i];
+                bool open = SaveService.CountOf(App.Save, id) > 0;
+                recipeLabels[i].text = open ? Strings.Drink(id) : Strings.Unknown;
+                if (recipePlates != null && i < recipePlates.Length && recipePlates[i] != null)
+                    recipePlates[i].color = open ? OpenPlate : LockedPlate;
+                if (recipeClicks != null && i < recipeClicks.Length && recipeClicks[i] != null)
+                {
+                    recipeClicks[i].Interactable = open;
+                    string drink = id;
+                    recipeClicks[i].Handler = open ? () => ShowRecipe(drink) : null;
+                }
             }
+        }
+
+        void ShowRecipe(string id)
+        {
+            if (recipePopup != null) recipePopup.Show(id);
         }
 
 #if UNITY_EDITOR
@@ -53,6 +92,8 @@ namespace LayerLatte
             var numbers = new List<TMP_Text>();
             var labels = new List<TMP_Text>();
             var ids = new List<string>();
+            var plates = new List<Image>();
+            var clicks = new List<Clicker>();
             for (int i = 0; i < transform.childCount; i++)
             {
                 var child = transform.GetChild(i);
@@ -68,12 +109,18 @@ namespace LayerLatte
                     {
                         labels.Add(text);
                         ids.Add(child.name);
+                        plates.Add(child.GetComponent<Image>());
+                        clicks.Add(child.GetComponent<Clicker>());
                     }
                 }
             }
             values = numbers.ToArray();
             recipeLabels = labels.ToArray();
             recipeIds = ids.ToArray();
+            recipePlates = plates.ToArray();
+            recipeClicks = clicks.ToArray();
+            var popup = transform.Find("RecipePopup");
+            recipePopup = popup != null ? popup.GetComponent<RecipePopup>() : null;
         }
 
         static bool IsRecipe(string name)

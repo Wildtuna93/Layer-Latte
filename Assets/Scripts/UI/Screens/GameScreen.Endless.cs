@@ -1,7 +1,9 @@
+using Action = System.Action;
 using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace LayerLatte
 {
@@ -20,6 +22,20 @@ namespace LayerLatte
         int score;
         int combo;
         int servedCount;
+        int runTips;
+        bool serviceClaimed;
+        int previousServiceBest;
+        string serviceEndReason;
+        bool serviceRecord;
+
+        // Wallet in the top-right corner (MoveCounter/Wallet in the prefab).
+        [SerializeField] RectTransform walletIcon;
+        [SerializeField] Image bestPill;
+        int walletShown = -1;
+        int walletTarget = -1;
+        float walletTilt = float.NaN;
+        Coroutine walletMotion;
+        readonly Dictionary<int, int> servedByGuest = new Dictionary<int, int>();
         float[] patience = new float[0];
         float[] patienceMax = new float[0];
         int[] faces = new int[0];
@@ -35,24 +51,33 @@ namespace LayerLatte
 
         // ---------- difficulty ----------
 
-        int DifficultyServed => timedShift ? (servedCount * 3 + 1) / 2 : servedCount;
+        // Shift climbs about twice as fast as Endless, so a two-minute run gets busy sooner.
+        int DifficultyServed => timedShift ? servedCount * 2 : servedCount;
 
-        static int GuestsFor(int served) { return served >= 6 ? 3 : 2; }
-
-        static float PatienceFor(char[] recipe, int served)
+        int GuestsFor(int served)
         {
-            float t = Mathf.Max(30f, 75f - served * 1.5f);
+            if (timedShift) return served >= 4 ? 3 : 2;
+            return served >= 6 ? 3 : 2;
+        }
+
+        float PatienceFor(char[] recipe, int served)
+        {
+            float t = timedShift
+                ? Mathf.Max(22f, 50f - served * 2.5f)
+                : Mathf.Max(30f, 75f - served * 1.5f);
             return recipe.Length >= 5 ? t * 1.4f : t;
         }
 
-        static bool HiddenFor(int served) { return served >= 15; }
+        bool HiddenFor(int served) { return timedShift ? served >= 10 : served >= 15; }
 
         string PickDrink(ICollection<string> others)
         {
             var pool = new List<string> { "latte", "cappuccino", "mocha" };
             int difficulty = DifficultyServed;
-            if (difficulty >= 4) { pool.Add("caramel_latte"); pool.Add("matcha_latte"); }
-            if (difficulty >= 8) { pool.Add("berry_raf"); pool.Add("hot_chocolate"); }
+            int fancyAt = timedShift ? 2 : 4;
+            int richAt = timedShift ? 6 : 8;
+            if (difficulty >= fancyAt) { pool.Add("caramel_latte"); pool.Add("matcha_latte"); }
+            if (difficulty >= richAt) { pool.Add("berry_raf"); pool.Add("hot_chocolate"); }
             bool xlTaken = false;
             if (others != null) foreach (var o in others) if (o != null && App.Catalog.Recipes[o].Length >= 5) xlTaken = true;
             if ((timedShift || difficulty >= 12) && !xlTaken) { pool.Add("big_mocha"); pool.Add("big_berry_latte"); }
@@ -73,8 +98,14 @@ namespace LayerLatte
             shiftSecondsRemaining = ShiftSeconds;
             displayedShiftSeconds = -1;
             score = 0;
+            walletShown = -1;
+            walletTarget = -1;
+            walletMotion = null;
             combo = 0;
             servedCount = 0;
+            runTips = 0;
+            serviceClaimed = false;
+            servedByGuest.Clear();
             refilling = false;
             serveBusy = false;
             StopAllCoroutines();
@@ -119,7 +150,7 @@ namespace LayerLatte
 
         void ResetPatience(int i)
         {
-            patienceMax[i] = PatienceFor(board.Recipe[i], DifficultyServed);
+            patienceMax[i] = PatienceFor(board.Recipe[i], DifficultyServed) * MetaService.PatienceMultiplier(faces[i]);
             patience[i] = patienceMax[i];
             if (i < guests.Length && guests[i] != null) guests[i].SetPatience(1f);
         }
@@ -151,6 +182,7 @@ namespace LayerLatte
                 if (patience[i] > 0f) continue;
 
                 string reason = Strings.TiredOfWaiting(Strings.GuestNames[faces[i]]);
+                MetaService.AddFriendship(faces[i], MetaService.Balance.FpGuestLeft);
                 if (timedShift) PenalizeShift(reason);
                 else
                 {
@@ -171,31 +203,71 @@ namespace LayerLatte
 
         void EndlessHud()
         {
-            if (movesLabel != null)
-            {
-                movesLabel.text = Strings.ScoreLabel(score);
-                movesLabel.color = Palette.Text;
-            }
-            if (movesPlate != null) movesPlate.color = Color.white;
+            ShowWallet(MetaService.RunCoins(score, runTips));
+            // The wallet draws its own plate; the campaign plate stays hidden in Endless / Shift.
+            if (movesPlate != null) movesPlate.color = walletIcon != null ? Color.clear : Color.white;
             if (forecast != null)
                 for (int i = 0; i < forecast.Length; i++) if (forecast[i] != null) forecast[i].gameObject.SetActive(false);
-            if (comboLabel == null && movesPlate != null)
-            {
-                comboLabel = Ui.Text(movesPlate.rectTransform, "", 28, Palette.Accent, Fonts.Title, TextAlignmentOptions.Center);
-                var r = comboLabel.rectTransform;
-                r.anchorMin = new Vector2(0f, 0f);
-                r.anchorMax = new Vector2(1f, 0.46f);
-                r.offsetMin = new Vector2(20f, 16f);
-                r.offsetMax = new Vector2(-20f, 0f);
-            }
+            if (coinIcon != null) coinIcon.SetActive(true);
+            if (stepsIcon != null) stepsIcon.SetActive(false);
             if (comboLabel != null)
             {
+                comboLabel.gameObject.SetActive(true);
                 int best = timedShift ? App.Save.shiftBest : App.Save.endlessBest;
-                comboLabel.text = combo >= 2 ? Strings.ComboLabel(ComboMultiplier()) : Strings.BestLabel(best);
+                comboLabel.text = combo >= 2 ? Strings.ComboLabel(ComboMultiplier()) : Strings.BestLabel(MetaService.RunCoins(best));
             }
+            if (bestPill != null) bestPill.color = combo >= 2 ? Palette.Accent : Palette.Text;
         }
 
-        TMP_Text comboLabel;
+        void ShowWallet(int coins)
+        {
+            if (serviceCoinsLabel == null) return;
+            if (walletIcon != null && float.IsNaN(walletTilt)) walletTilt = walletIcon.localEulerAngles.z;
+            if (coins == walletTarget) return;
+            bool rise = walletShown >= 0 && coins > walletShown && isActiveAndEnabled;
+            walletTarget = coins;
+            if (walletMotion != null) { StopCoroutine(walletMotion); walletMotion = null; }
+            if (!rise)
+            {
+                walletShown = coins;
+                serviceCoinsLabel.text = coins.ToString();
+                serviceCoinsLabel.rectTransform.localScale = Vector3.one;
+                if (walletIcon != null) walletIcon.localEulerAngles = new Vector3(0f, 0f, walletTilt);
+                return;
+            }
+            walletMotion = StartCoroutine(WalletRise(walletShown, coins));
+        }
+
+        // Coins count up, the number hops and the banknotes wiggle.
+        IEnumerator WalletRise(int from, int to)
+        {
+            var label = serviceCoinsLabel.rectTransform;
+            const float duration = 0.5f;
+            float t = 0f;
+            while (t < duration)
+            {
+                t += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(t / duration);
+                walletShown = Mathf.RoundToInt(Mathf.Lerp(from, to, Tweens.OutQuad(u)));
+                serviceCoinsLabel.text = walletShown.ToString();
+                label.localScale = Vector3.one * (1f + 0.22f * Mathf.Sin(u * Mathf.PI));
+                if (walletIcon != null)
+                {
+                    walletIcon.localEulerAngles = new Vector3(0f, 0f, walletTilt + 9f * Mathf.Sin(u * Mathf.PI * 3f) * (1f - u));
+                    walletIcon.localScale = Vector3.one * (1f + 0.12f * Mathf.Sin(u * Mathf.PI));
+                }
+                yield return null;
+            }
+            walletShown = to;
+            serviceCoinsLabel.text = to.ToString();
+            label.localScale = Vector3.one;
+            if (walletIcon != null)
+            {
+                walletIcon.localEulerAngles = new Vector3(0f, 0f, walletTilt);
+                walletIcon.localScale = Vector3.one;
+            }
+            walletMotion = null;
+        }
 
         float ComboMultiplier() { return Mathf.Min(3f, 1f + 0.5f * Mathf.Max(0, combo - 1)); }
 
@@ -207,8 +279,9 @@ namespace LayerLatte
 
         void PenalizeShift(string reason)
         {
-            int deducted = Mathf.Min(score, Penalty);
+            int previous = MetaService.RunCoins(score);
             EndlessPenalty();
+            int deducted = previous - MetaService.RunCoins(score);
             ShellToast(deducted > 0 ? $"{reason}  −{deducted}" : reason);
         }
 
@@ -252,12 +325,18 @@ namespace LayerLatte
             int zone = frac > 2f / 3f ? 3 : frac > 1f / 3f ? 2 : 1;
             if (zone == 3) combo++; else combo = 0;
             int gain = Mathf.RoundToInt(LayerPoints * board.Recipe[cup].Length * zone * ComboMultiplier());
+            int previousCoins = MetaService.RunCoins(score);
             score += gain;
             servedCount++;
+            int guest = faces[cup];
+            servedByGuest.TryGetValue(guest, out int timesServed);
+            servedByGuest[guest] = timesServed + 1;
             App.Save.drinksServed++;
             App.Save.layersPoured += board.Recipe[cup].Length;
             SaveService.AddDrink(App.Save, board.DrinkIds[cup]);
-            FloatScore(cup, gain, zone);
+            int tip = MetaService.RecordService(guest, board.DrinkIds[cup], zone);
+            runTips += tip;
+            FloatScore(cup, MetaService.RunCoins(score) - previousCoins, tip);
             if (combo >= 2) ShellToast(Strings.ComboLabel(ComboMultiplier()));
             RefreshAll();
             yield return new WaitForSecondsRealtime(1.1f);
@@ -346,20 +425,73 @@ namespace LayerLatte
                 var oldPatience = patience;
                 var oldMax = patienceMax;
                 var oldFaces = faces;
+                // Remember where everyone stood so the table can rearrange smoothly instead of jumping.
+                var oldCards = new Placement[count];
+                var oldCups = new Placement[count];
+                for (int i = 0; i < count && i < guests.Length; i++)
+                {
+                    if (i == cup || guests[i] == null || cups[i] == null) continue;
+                    oldCards[i] = Placement.Of(guests[i].Root);
+                    oldCups[i] = Placement.Of(cups[i].Root);
+                }
+                var oldJugs = JugPlacements();
+                // The served guest walks away instead of vanishing.
+                if (cup >= 0 && cup < guests.Length && guests[cup] != null && cups[cup] != null)
+                {
+                    Vector2 away = ExitDirection(PickGuestSlots(guests.Length)[cup]);
+                    var leavingCard = guests[cup].Root;
+                    var leavingCup = cups[cup].Root;
+                    leavingCard.SetParent(transform, true);
+                    leavingCup.SetParent(transform, true);
+                    StartCoroutine(FlyOut(leavingCard, away, 0f));
+                    StartCoroutine(FlyOut(leavingCup, away, 0.05f));
+                }
                 BuildPeople();
                 patience = new float[count];
                 patienceMax = new float[count];
                 faces = new int[count];
                 for (int i = 0; i < count; i++)
                 {
-                    if (i < oldPatience.Length && i != cup) { patience[i] = oldPatience[i]; patienceMax[i] = oldMax[i]; faces[i] = oldFaces[i]; }
-                    else { faces[i] = FreeFace(i, i == cup ? oldFaces[cup] : -1); ResetPatience(i); }
+                    bool retained = i < oldFaces.Length && i != cup;
+                    faces[i] = retained ? oldFaces[i] : -1;
+                    if (!retained) continue;
+                    patience[i] = oldPatience[i];
+                    patienceMax[i] = oldMax[i];
+                }
+                for (int i = 0; i < count; i++)
+                {
+                    if (faces[i] >= 0) continue;
+                    faces[i] = FreeFace(i, i == cup ? oldFaces[cup] : -1);
+                    ResetPatience(i);
                 }
                 for (int i = 0; i < count; i++) guests[i].Present(faces[i], board.DrinkIds[i], board.Recipe[i], i * 0.4f);
+                Canvas.ForceUpdateCanvases();
+                var newSlots = PickGuestSlots(count);
+                for (int i = 0; i < count; i++)
+                {
+                    if (oldCards[i].Valid)
+                    {
+                        StartCoroutine(SlideFrom(guests[i].Root, oldCards[i], 0f));
+                        StartCoroutine(SlideFrom(cups[i].Root, oldCups[i], 0.04f));
+                    }
+                    else
+                    {
+                        Vector2 from = ExitDirection(newSlots[i]);
+                        StartCoroutine(FlyIn(guests[i].Root, from, 0.3f));
+                        StartCoroutine(FlyIn(cups[i].Root, from, 0.37f));
+                    }
+                }
+                AnimateJugs(oldJugs);
             }
             else
             {
-                if (jugsChanged) LayoutJugs();
+                if (jugsChanged)
+                {
+                    var oldJugs = JugPlacements();
+                    LayoutJugs();
+                    Canvas.ForceUpdateCanvases();
+                    AnimateJugs(oldJugs);
+                }
                 int leaving = faces[cup];
                 faces[cup] = FreeFace(cup, leaving);
                 SpawnGuest(cup);
@@ -385,14 +517,14 @@ namespace LayerLatte
 
         int FreeFace(int slot, int leaving)
         {
-            int guestCount = Strings.GuestNames.Length;
             var used = new HashSet<int>();
             for (int i = 0; i < faces.Length; i++) if (i != slot && faces[i] >= 0) used.Add(faces[i]);
             if (leaving >= 0) used.Add(leaving);
             var free = new List<int>();
-            for (int f = 0; f < guestCount; f++) if (!used.Contains(f) && !recentFaces.Contains(f)) free.Add(f);
-            if (free.Count == 0) for (int f = 0; f < guestCount; f++) if (!used.Contains(f)) free.Add(f);
-            int pick = free.Count > 0 ? free[rng.Next(free.Count)] : rng.Next(guestCount);
+            var open = MetaService.UnlockedGuests();
+            foreach (int f in open) if (!used.Contains(f) && !recentFaces.Contains(f)) free.Add(f);
+            if (free.Count == 0) foreach (int f in open) if (!used.Contains(f)) free.Add(f);
+            int pick = free.Count > 0 ? free[rng.Next(free.Count)] : open[rng.Next(open.Count)];
             recentFaces.Add(pick);
             while (recentFaces.Count > 3) recentFaces.RemoveAt(0);
             return pick;
@@ -454,6 +586,80 @@ namespace LayerLatte
             if (go != null) Destroy(go);
         }
 
+        struct Placement
+        {
+            public bool Valid;
+            public Vector3 Position;
+            public float Scale;
+
+            public static Placement Of(RectTransform rt)
+            {
+                return new Placement { Valid = rt != null, Position = rt != null ? rt.position : Vector3.zero, Scale = rt != null ? rt.lossyScale.x : 1f };
+            }
+        }
+
+        Placement[] JugPlacements()
+        {
+            var list = new Placement[jugs != null ? jugs.Length : 0];
+            for (int i = 0; i < list.Length; i++) if (jugs[i] != null) list[i] = Placement.Of(jugs[i].Root);
+            return list;
+        }
+
+        // Jugs that existed glide to their new spots, new ones pop in.
+        void AnimateJugs(Placement[] before)
+        {
+            if (jugs == null) return;
+            for (int i = 0; i < jugs.Length; i++)
+            {
+                if (jugs[i] == null) continue;
+                if (i < before.Length && before[i].Valid) StartCoroutine(SlideFrom(jugs[i].Root, before[i], 0.02f * i));
+                else StartCoroutine(PopIn(jugs[i].Root, 0.25f + 0.05f * i));
+            }
+        }
+
+        // Moves a freshly placed widget from where its predecessor stood to its own home.
+        IEnumerator SlideFrom(RectTransform rt, Placement from, float delay)
+        {
+            if (rt == null) yield break;
+            Vector2 home = rt.anchoredPosition;
+            Vector3 baseScale = rt.localScale;
+            float ratio = rt.lossyScale.x > 0.0001f ? from.Scale / rt.lossyScale.x : 1f;
+            rt.position = from.Position;
+            Vector2 start = rt.anchoredPosition;
+            rt.localScale = baseScale * ratio;
+            float wait = 0f;
+            while (wait < delay) { wait += Time.unscaledDeltaTime; yield return null; }
+            const float duration = 0.45f;
+            float t = 0f;
+            while (t < duration && rt != null)
+            {
+                t += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(t / duration);
+                float e = 1f - Mathf.Pow(1f - u, 3f);
+                rt.anchoredPosition = Vector2.LerpUnclamped(start, home, e);
+                rt.localScale = baseScale * Mathf.Lerp(ratio, 1f, e);
+                yield return null;
+            }
+            if (rt != null) { rt.anchoredPosition = home; rt.localScale = baseScale; }
+        }
+
+        IEnumerator PopIn(RectTransform rt, float delay)
+        {
+            if (rt == null) yield break;
+            Vector3 baseScale = rt.localScale;
+            rt.localScale = Vector3.zero;
+            float wait = 0f;
+            while (wait < delay) { wait += Time.unscaledDeltaTime; yield return null; }
+            float t = 0f;
+            while (t < 0.35f && rt != null)
+            {
+                t += Time.unscaledDeltaTime;
+                rt.localScale = baseScale * Tweens.OutBack(Mathf.Clamp01(t / 0.35f));
+                yield return null;
+            }
+            if (rt != null) rt.localScale = baseScale;
+        }
+
         IEnumerator FlyIn(RectTransform rt, Vector2 dir, float delay)
         {
             if (rt == null) yield break;
@@ -476,35 +682,13 @@ namespace LayerLatte
             if (rt != null) { rt.anchoredPosition = home; rt.localEulerAngles = Vector3.zero; }
         }
 
-        void FloatScore(int cup, int gain, int zone)
+        void FloatScore(int cup, int gain, int tip)
         {
-            if (cup >= guests.Length || guests[cup] == null) return;
-            Color c = zone == 3 ? new Color(0.30f, 0.62f, 0.24f) : zone == 2 ? new Color(0.85f, 0.60f, 0.10f) : Palette.Danger;
-            var label = Ui.Text(transform, "+" + gain, 64, c, Fonts.Title, TextAlignmentOptions.Center);
-            label.fontStyle = FontStyles.Bold;
-            label.outlineWidth = 0.2f;
-            label.outlineColor = new Color32(255, 250, 240, 255);
-            var r = label.rectTransform;
-            r.sizeDelta = new Vector2(300f, 90f);
-            r.position = guests[cup].Root.position;
-            StartCoroutine(Rise(label));
-        }
-
-        IEnumerator Rise(TMP_Text label)
-        {
-            var r = label.rectTransform;
-            Vector3 start = r.position;
-            Vector3 up = r.parent.TransformVector(new Vector3(0f, 160f, 0f));
-            float t = 0f;
-            while (t < 1.1f && label != null)
-            {
-                t += Time.unscaledDeltaTime;
-                float u = Mathf.Clamp01(t / 1.1f);
-                r.position = start + up * Tweens.OutQuad(u);
-                var col = label.color; col.a = 1f - Mathf.Clamp01((u - 0.6f) / 0.4f); label.color = col;
-                yield return null;
-            }
-            if (label != null) Destroy(label.gameObject);
+            if (coinFlyout == null || cup >= guests.Length || guests[cup] == null) return;
+            Vector3 position = guests[cup].Root.position;
+            if (gain > 0) Instantiate(coinFlyout, transform).Show(position, gain, Palette.Caramel);
+            if (tip > 0)
+                Instantiate(coinFlyout, transform).Show(position + transform.TransformVector(Vector3.right * 55f), tip, Palette.Caramel, 0.15f);
         }
 
         // ---------- game over ----------
@@ -512,31 +696,34 @@ namespace LayerLatte
         void EndlessOver(string reason, bool timeExpired = false)
         {
             if (!active || (timedShift && !timeExpired)) return;
-            active = false;
-            busy = true;
-            ShellHide();
-            int previousBest = timedShift ? App.Save.shiftBest : App.Save.endlessBest;
-            bool record = score > previousBest;
-            if (timedShift)
-            {
-                if (record) App.Save.shiftBest = score;
-            }
-            else
-            {
-                if (record) App.Save.endlessBest = score;
-                App.Save.endlessGames++;
-                App.Save.current = null;
-            }
-            App.Persist();
+            serviceEndReason = reason;
             AudioManager.I.SlowMusicOnLoss();
             if (!timedShift) AudioManager.I.Play(Synth.Lose);
+            FinishService(ShowRunSummary);
+        }
+
+        internal void FinishService(Action complete)
+        {
+            if (serviceClaimed) { complete(); return; }
+            active = false;
+            busy = true;
+            serviceClaimed = true;
+            ShellHide();
+            previousServiceBest = timedShift ? App.Save.shiftBest : App.Save.endlessBest;
+            var cards = MetaService.CompleteService(timedShift, score, runTips, servedCount, servedByGuest, out serviceRecord);
+            if (cards.Count > 0 && PresentCards != null) PresentCards(cards, complete);
+            else complete();
+        }
+
+        void ShowRunSummary()
+        {
             Popup.PendingArt = timedShift ? null : Sprites.LoseSpill;
-            string summary = reason;
-            if (timedShift) summary += "\n" + Strings.ShiftOrdersServed(servedCount);
-            string body = summary + "\n" + Strings.ScoreLabel(score)
-                + (record ? "  " + Strings.NewRecord : "\n" + Strings.BestLabel(previousBest));
+            string body = serviceEndReason;
+            if (timedShift) body += "\n" + Strings.ShiftOrdersServed(servedCount);
+            body += "\n" + (serviceRecord ? Strings.NewRecord : Strings.BestLabel(MetaService.RunCoins(previousServiceBest)));
+            PresentRunReward?.Invoke(MetaService.RunCoins(score, runTips));
             ShellPopup(Strings.ShiftOver, body, () => { if (RequestMenu != null) RequestMenu(); },
-                new PopupButton { Label = Strings.TryAgain, Primary = true, Handler = () => { ShellHide(); RestartNow(); } },
+                new PopupButton { Label = Strings.TryAgain, Primary = true, Handler = RestartNow },
                 new PopupButton { Label = Strings.MainMenu, Primary = false, Handler = () => { ShellHide(); if (RequestMenu != null) RequestMenu(); } });
         }
 

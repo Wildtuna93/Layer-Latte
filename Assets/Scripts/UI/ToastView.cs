@@ -9,6 +9,7 @@ namespace LayerLatte
     public class ToastView : MonoBehaviour
     {
         [SerializeField] TMP_Text label;
+        [SerializeField] RectTransform friendshipHeart;
         Coroutine routine;
 
         public static ToastView Create(Transform parent)
@@ -28,9 +29,18 @@ namespace LayerLatte
             return view;
         }
 
-        public void Show(string message)
+        public void Show(string message) => Present(message, false);
+
+        public void ShowFriendship(string message) => Present(message, true);
+
+        void Present(string message, bool friendship)
         {
             if (label == null) return;
+            if (friendshipHeart != null)
+            {
+                friendshipHeart.localScale = Vector3.one;
+                friendshipHeart.gameObject.SetActive(friendship);
+            }
             label.text = message;
             gameObject.SetActive(true);
             transform.SetAsLastSibling();
@@ -50,7 +60,16 @@ namespace LayerLatte
                 group.alpha = t / 0.15f;
                 yield return null;
             }
-            yield return new WaitForSecondsRealtime(1.6f);
+            if (friendshipHeart != null && friendshipHeart.gameObject.activeSelf)
+            {
+                for (t = 0f; t < 1.6f; t += Time.unscaledDeltaTime)
+                {
+                    float bump = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / 0.55f));
+                    friendshipHeart.localScale = Vector3.one * (1f + 0.25f * bump);
+                    yield return null;
+                }
+            }
+            else yield return new WaitForSecondsRealtime(1.6f);
             t = 0f;
             while (t < 0.25f)
             {

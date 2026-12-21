@@ -27,6 +27,10 @@ namespace LayerLatte
         public static AudioClip Reveal;
         public static AudioClip Whoosh;
         public static AudioClip Bloop;
+        public static AudioClip Coin;
+        public static AudioClip LevelUp;
+        public static AudioClip CardFlip;
+        public static AudioClip Denied;
 
         public static void Build()
         {
@@ -63,6 +67,25 @@ namespace LayerLatte
             Reveal = Make(0.28f, "reveal", RevealFill);
             Whoosh = Make(0.25f, "whoosh", WhooshFill);
             Bloop = Make(0.12f, "bloop", (d, n, r) => Sweep(d, n, r, 280f, 520f, 0.8f, false));
+            Coin = Make(0.11f, "coin", (d, n, r) => Sweep(d, n, r, 1750f, 2300f, 0.4f, false));
+            LevelUp = Make(0.36f, "friendship", (d, n, r) =>
+            {
+                float[] notes = { 523f, 659f, 784f };
+                for (int i = 0; i < n; i++)
+                {
+                    float time = (float)i / r;
+                    int note = Mathf.Min(2, (int)(time / 0.12f));
+                    float local = time - note * 0.12f;
+                    d[i] = Mathf.Sin(2f * Mathf.PI * notes[note] * local) * Mathf.Sin(Mathf.PI * local / 0.12f) * 0.35f;
+                }
+            });
+            CardFlip = Make(0.17f, "card flip", (d, n, r) =>
+            {
+                var dust = new System.Random(351);
+                for (int i = 0; i < n; i++)
+                    d[i] = ((float)dust.NextDouble() * 2f - 1f) * Mathf.Sin(Mathf.PI * i / n) * 0.22f;
+            });
+            Denied = Make(0.16f, "energy denied", (d, n, r) => Sweep(d, n, r, 190f, 135f, 0.35f, true));
         }
 
         static AudioClip Make(float seconds, string name, Action<float[], int, int> fill)

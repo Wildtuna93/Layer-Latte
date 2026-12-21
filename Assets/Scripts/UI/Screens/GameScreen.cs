@@ -14,6 +14,11 @@ namespace LayerLatte
         public Action RequestLevels;
         public Action RequestHow;
         public Action<int> RequestLevel;
+        public Action<int, bool, Action> RequestEnergyPopup;
+        public Action<int> PresentEnergyLoss;
+        public Action<LevelMetaReward, int> PresentLevelReward;
+        public Action<int> PresentRunReward;
+        public Action<List<CardReward>, Action> PresentCards;
 
         LevelDef level;
         BoardState board;
@@ -29,12 +34,18 @@ namespace LayerLatte
         PourMove? hint;
         float idle;
         int layersThisAttempt;
+        bool madeMoveThisAttempt;
         GuestCard[] guests;
         VesselWidget[] jugs;
         VesselWidget[] cups;
         [SerializeField] TMP_Text levelLabel;
         [SerializeField] TMP_Text movesLabel;
         [SerializeField] Image movesPlate;
+        [SerializeField] GameObject coinIcon;
+        [SerializeField] TMP_Text serviceCoinsLabel;
+        [SerializeField] GameObject stepsIcon;
+        [SerializeField] TMP_Text comboLabel;
+        [SerializeField] CoinFlyout coinFlyout;
         [SerializeField] Image[] forecast;
         [SerializeField] RectTransform guestBand;
         [SerializeField] RectTransform cupBand;
@@ -79,6 +90,7 @@ namespace LayerLatte
         int roundId;
         const int GuidedLevelLimit = 5;
         bool resolving;
+        bool campaignLoss;
         int nextPortionVisual;
         readonly HashSet<int> lockedJugs = new HashSet<int>();
         readonly HashSet<int> lockedCups = new HashSet<int>();
@@ -123,10 +135,12 @@ namespace LayerLatte
             hint = null;
             idle = 0f;
             layersThisAttempt = 0;
+            madeMoveThisAttempt = false;
             tutorial = def.Tutorial && !App.Save.tutorialDone && party == null;
             tutorialStep = tutorial ? 0 : -1;
             active = true;
             resolving = false;
+            campaignLoss = false;
             roundId++;
             lockedJugs.Clear();
             lockedCups.Clear();
@@ -183,6 +197,7 @@ namespace LayerLatte
                     board.Poured[i][k] = !string.IsNullOrEmpty(codes) && k < codes.Length ? codes[k] : board.Recipe[i][k];
             }
             board.MovesUsed = party.movesUsed;
+            madeMoveThisAttempt = party.hasMadeMove || party.movesUsed > 0;
             board.ExtraMovesTaken = party.extraMoves == 1;
             undoCharges = party.undo;
             hintCharges = party.hint;
@@ -207,7 +222,8 @@ namespace LayerLatte
 
         internal static int GuestForLevel(int levelId, int slot)
         {
-            return (levelId - 1 + slot) % Strings.GuestNames.Length;
+            var open = MetaService.UnlockedGuests();
+            return open[(levelId - 1 + slot) % open.Count];
         }
 
         void BuildPeople()
@@ -450,6 +466,8 @@ namespace LayerLatte
                 guests[i].Refresh(board.Poured[i], board.Filled[i], board.CupDone(i));
                 cups[i].SetGarnish(board.CupDone(i), board.DrinkIds[i]);
             }
+            movesLabel.gameObject.SetActive(!endless);
+            if (serviceCoinsLabel != null) serviceCoinsLabel.gameObject.SetActive(endless);
             movesLabel.text = "Moves " + Mathf.Max(0, board.MovesLeft);
             bool low = board.MovesLeft <= 3;
             movesPlate.color = low ? Palette.Danger : new Color(1f, 0.965f, 0.91f, 0.96f);
@@ -466,6 +484,12 @@ namespace LayerLatte
                 else forecast[i].color = on ? Palette.Caramel : new Color(0.48f, 0.35f, 0.27f, 0.35f);
             }
             if (endless) EndlessHud();
+            else
+            {
+                if (coinIcon != null) coinIcon.SetActive(false);
+                if (stepsIcon != null) stepsIcon.SetActive(true);
+                if (comboLabel != null) comboLabel.gameObject.SetActive(false);
+            }
             RefreshBoosters();
         }
 
@@ -548,17 +572,17 @@ namespace LayerLatte
             char need = NextNeed();
             if (tutorialStep == 0)
             {
-                ShellCoach(Strings.TutorRecipe, guests[0].Root, true, () => { tutorialStep = 1; ShowTutorial(); });
+                ShellCoach(Strings.TutorRecipe, new[] { guests[0].GetComponent<Image>() }, true, () => { tutorialStep = 1; ShowTutorial(); });
                 return;
             }
             if (selected < 0)
             {
                 int jug = JugWith(need);
                 string text = need == 'M' ? Strings.TutorMilk : need == 'F' ? Strings.TutorFoam : Strings.TutorPick;
-                if (jug >= 0) ShellCoach(text, jugs[jug].Root, false, null);
+                if (jug >= 0) ShellCoach(text, jugs[jug].CoachShapes(), false, null);
                 return;
             }
-            ShellCoach(Strings.TutorPour, cups[0].Root, false, null);
+            ShellCoach(Strings.TutorPour, cups[0].CoachShapes(), false, null);
         }
 
         char NextNeed()
@@ -583,16 +607,23 @@ namespace LayerLatte
             if (tutorial) return;
             string key = null;
             string text = null;
-            RectTransform target = null;
-            if (level.Id == 2 && !Seen("pour")) { key = "pour"; text = Strings.CoachPour; target = jugBand; }
-            else if (level.Id == 2 && !Seen("undo")) { key = "undo"; text = Strings.CoachUndo; target = boosterClicks[0].GetComponent<RectTransform>(); }
-            else if (level.Id == 8 && !Seen("hint")) { key = "hint"; text = Strings.CoachHint; target = boosterClicks[1].GetComponent<RectTransform>(); }
-            else if (level.Id == 11 && !Seen("jug")) { key = "jug"; text = Strings.CoachJug; target = boosterClicks[2].GetComponent<RectTransform>(); }
-            else if (level.Id == 21 && !Seen("hidden")) { key = "hidden"; text = Strings.CoachHidden; target = jugs.Length > 0 ? jugs[0].Root : jugBand; }
-            else if (level.Id == 26 && !Seen("xl")) { key = "xl"; text = Strings.CoachXl; target = cups.Length > 0 ? cups[0].Root : cupBand; }
+            Image[] targets = null;
+            if (level.Id == 2 && !Seen("pour"))
+            {
+                key = "pour";
+                text = Strings.CoachPour;
+                var vessels = new List<Image>();
+                foreach (var jug in jugs) vessels.AddRange(jug.CoachShapes());
+                targets = vessels.ToArray();
+            }
+            else if (level.Id == 2 && !Seen("undo")) { key = "undo"; text = Strings.CoachUndo; targets = new[] { boosterClicks[0].GetComponent<Image>() }; }
+            else if (level.Id == 8 && !Seen("hint")) { key = "hint"; text = Strings.CoachHint; targets = new[] { boosterClicks[1].GetComponent<Image>() }; }
+            else if (level.Id == 11 && !Seen("jug")) { key = "jug"; text = Strings.CoachJug; targets = new[] { boosterClicks[2].GetComponent<Image>() }; }
+            else if (level.Id == 21 && !Seen("hidden")) { key = "hidden"; text = Strings.CoachHidden; targets = jugs.Length > 0 ? jugs[0].CoachShapes() : null; }
+            else if (level.Id == 26 && !Seen("xl")) { key = "xl"; text = Strings.CoachXl; targets = cups.Length > 0 ? cups[0].CoachShapes() : null; }
             if (key == null) return;
             string mark = key;
-            ShellCoach(text, target, true, () =>
+            ShellCoach(text, targets, true, () =>
             {
                 App.Save.coachMarksShown.Add(mark);
                 App.Persist();
@@ -658,7 +689,11 @@ namespace LayerLatte
                 int guestIndex = endless ? faces[index] : GuestForLevel(level.Id, index);
                 string name = Strings.GuestNames[guestIndex];
                 string reason = board.CupRefusal(selected, index, name);
-                if (timedShift && board.CanPourCup(selected, index, requireRecipe: false)) PenalizeShift(reason);
+                if (timedShift && board.CanPourCup(selected, index, requireRecipe: false))
+                {
+                    MetaService.AddFriendship(guestIndex, MetaService.Balance.FpWrongDrink);
+                    PenalizeShift(reason);
+                }
                 else ShellToast(reason);
                 AudioManager.I.Play(Synth.Nope, 0.7f);
                 Haptics.Pulse(30);
@@ -767,6 +802,7 @@ namespace LayerLatte
             var dstBefore = to.CopyBands();
             char code = board.Jugs[move.From][board.Jugs[move.From].Count - 1].Code;
             var record = board.Commit(move);
+            madeMoveThisAttempt = true;
             bool wrongDrink = cup && board.OrderFailed();
             if (wrongDrink) busy = true;
             history.Add(record);
@@ -809,6 +845,8 @@ namespace LayerLatte
             RefreshAll();
             if (wrongDrink)
             {
+                int guest = endless ? faces[move.To] : GuestForLevel(level.Id, move.To);
+                MetaService.AddFriendship(guest, MetaService.Balance.FpWrongDrink);
                 Lose(Strings.WrongDrink);
                 yield break;
             }
@@ -916,7 +954,9 @@ namespace LayerLatte
             int idx = level.Id - 1;
             int previous = App.Save.bestMoves[idx];
             bool newBest = previous == 0 || board.MovesUsed < previous;
-            if (App.Save.stars[idx] < stars) App.Save.stars[idx] = stars;
+            int oldStars = App.Save.stars[idx];
+            var guestIndices = new int[board.DrinkIds.Length];
+            for (int i = 0; i < guestIndices.Length; i++) guestIndices[i] = GuestForLevel(level.Id, i);
             if (newBest) App.Save.bestMoves[idx] = board.MovesUsed;
             for (int i = 0; i < board.DrinkIds.Length; i++)
             {
@@ -932,10 +972,10 @@ namespace LayerLatte
                 App.CelebrateLevel = level.Id + 1;
             }
             App.Save.current = null;
-            App.Persist();
+            var reward = MetaService.LevelReward(level, oldStars, stars, guestIndices);
             AudioManager.I.Play(Synth.Win);
             active = false;
-            ShellWin(stars, previous, newBest, unlocked);
+            ShellWin(stars, previous, newBest, unlocked, reward);
         }
 
         void OfferMoves()
@@ -984,10 +1024,14 @@ namespace LayerLatte
         void Lose(string body)
         {
             if (endless) { EndlessOver(body); return; }
+            if (!active) return;
             ShellHide();
-            App.Save.current = null;
-            App.Persist();
             active = false;
+            campaignLoss = true;
+            App.Save.current = null;
+            int energy = MetaService.ChargeLevelLoss(level.Id);
+            App.Persist();
+            PresentEnergyLoss?.Invoke(energy);
             AudioManager.I.SlowMusicOnLoss();
             AudioManager.I.Play(Synth.Lose);
             Popup.PendingArt = Sprites.LoseSpill;
@@ -1145,7 +1189,37 @@ namespace LayerLatte
                 new PopupButton { Label = Strings.Resume, Primary = true, Handler = ResumeGame },
                 new PopupButton { Label = Strings.Restart, Primary = false, Handler = ConfirmRestart },
                 new PopupButton { Label = Strings.HowToPlay, Primary = false, Handler = () => { ShellHide(); if (RequestHow != null) RequestHow(); } },
-                new PopupButton { Label = Strings.MainMenu, Primary = false, Handler = () => { ShellHide(); Clock.Frozen = false; if (RequestMenu != null) RequestMenu(); } });
+                new PopupButton { Label = Strings.MainMenu, Primary = false, Handler = ConfirmMenu });
+        }
+
+        // Leaving a running Endless / Shift ends it, so the energy paid for it is gone: ask first.
+        // A campaign level is saved and resumed later, so the menu needs no confirmation there.
+        void ConfirmMenu()
+        {
+            if (!endless || !active)
+            {
+                LeaveToMenu();
+                return;
+            }
+            int spent = MetaService.EnergyForService(timedShift ? ServiceMode.Shift : ServiceMode.Endless);
+            ShellPopup(Strings.LeaveShiftAsk, Strings.LeaveShiftWarning(spent), ResumeGame,
+                new PopupButton { Label = Strings.Leave, Primary = true, Handler = LeaveToMenu },
+                new PopupButton { Label = Strings.Cancel, Primary = false, Handler = OpenPause });
+        }
+
+        void LeaveToMenu()
+        {
+            ShellHide();
+            Clock.Frozen = false;
+            if (RequestMenu != null) RequestMenu();
+        }
+
+        // Energy that pressing Restart takes right now (0 when nothing is lost).
+        int RestartEnergyCost()
+        {
+            if (endless) return MetaService.EnergyForService(timedShift ? ServiceMode.Shift : ServiceMode.Endless);
+            if (!active || !madeMoveThisAttempt) return 0;
+            return Mathf.Min(App.Save.energy, MetaService.EnergyForLevel(level.Id));
         }
 
         void ResumeGame()
@@ -1156,16 +1230,39 @@ namespace LayerLatte
 
         void ConfirmRestart()
         {
-            ShellPopup(Strings.RestartAsk, "", ResumeGame,
-                new PopupButton { Label = Strings.Restart, Primary = true, Handler = () => { ShellHide(); Clock.Frozen = false; RestartNow(); } },
+            int energy = RestartEnergyCost();
+            if (energy > 0) PresentEnergyLoss?.Invoke(energy);
+            string title = endless ? Strings.RestartShiftAsk : Strings.RestartAsk;
+            string body = endless ? Strings.RestartShiftWarning(energy) : energy > 0 ? Strings.RestartLevelWarning(energy) : "";
+            ShellPopup(title, body, ResumeGame,
+                new PopupButton { Label = Strings.Restart, Primary = true, Handler = RestartNow },
                 new PopupButton { Label = Strings.Cancel, Primary = false, Handler = OpenPause });
         }
 
         void RestartNow()
         {
             Clock.Frozen = false;
-            if (endless) { BeginService(timedShift); return; }
+            if (endless)
+            {
+                int cost = MetaService.EnergyForService(timedShift ? ServiceMode.Shift : ServiceMode.Endless);
+                if (!MetaService.TrySpendEnergy(cost))
+                {
+                    RequestEnergyPopup?.Invoke(cost, true, null);
+                    return;
+                }
+                if (active) FinishService(() => BeginService(timedShift));
+                else { ShellHide(); BeginService(timedShift); }
+                return;
+            }
+            bool charge = active && madeMoveThisAttempt;
+            if (!active && !campaignLoss && !MetaService.CanAfford(MetaService.EnergyForLevel(level.Id)))
+            {
+                RequestEnergyPopup?.Invoke(MetaService.EnergyForLevel(level.Id), true, null);
+                return;
+            }
+            ShellHide();
             App.Save.current = null;
+            if (charge) MetaService.ChargeLevelLoss(level.Id);
             App.Persist();
             Begin(level, null);
         }
@@ -1233,6 +1330,7 @@ namespace LayerLatte
             party.levelId = level.Id;
             party.layoutRevision = level.LayoutRevision;
             party.movesUsed = board.MovesUsed;
+            party.hasMadeMove = madeMoveThisAttempt;
             party.filled = (int[])board.Filled.Clone();
             board.EnsurePoured();
             party.poured = new string[board.Poured.Length];
@@ -1362,7 +1460,7 @@ namespace LayerLatte
         public static Action<string, string, Action, PopupButton[]> PopupHook;
         public static Action HideHook;
         public static Func<bool> PopupOpenHook;
-        public static Action<string, RectTransform, bool, Action> CoachHook;
+        public static Action<string, Image[], bool, Action> CoachHook;
 
         void ShellToast(string message) { if (ToastHook != null) ToastHook(message); }
         void ShellHide() { if (HideHook != null) HideHook(); }
@@ -1371,27 +1469,29 @@ namespace LayerLatte
         {
             if (PopupHook != null) PopupHook(title, body, back, buttons);
         }
-        void ShellCoach(string text, RectTransform hole, bool anywhere, Action closed)
+        void ShellCoach(string text, Image[] targets, bool anywhere, Action closed)
         {
-            if (CoachHook != null) CoachHook(text, hole, anywhere, closed);
+            if (CoachHook != null) CoachHook(text, targets, anywhere, closed);
         }
-        void ShellWin(int stars, int previous, bool newBest, bool unlocked)
+        void ShellWin(int stars, int previous, bool newBest, bool unlocked, LevelMetaReward reward)
         {
             string body = Strings.Moves(board.MovesUsed);
             if (previous > 0) body += "\n" + Strings.Best(previous);
             if (newBest) body += "\n" + Strings.NewBest;
+            foreach (int guest in reward.NewGuests) body += "\n" + Strings.NewGuest(MetaService.Data.Guests[guest].Name);
             var buttons = new List<PopupButton>();
             if (level.Id < 30)
-                buttons.Add(new PopupButton { Label = Strings.Next, Primary = true, Handler = () => { ShellHide(); if (RequestLevel != null) RequestLevel(level.Id + 1); } });
+                buttons.Add(new PopupButton { Label = Strings.Next, Primary = true, Handler = () => { if (RequestLevel != null) RequestLevel(level.Id + 1); } });
             else
             {
                 body += "\n" + Strings.MoreSoon;
                 buttons.Add(new PopupButton { Label = Strings.MainMenu, Primary = true, Handler = () => { ShellHide(); if (RequestMenu != null) RequestMenu(); } });
             }
-            buttons.Add(new PopupButton { Label = Icons.Replay, Primary = false, Handler = () => { ShellHide(); RestartNow(); } });
+            buttons.Add(new PopupButton { Label = Icons.Replay, Primary = false, Handler = RestartNow });
             buttons.Add(new PopupButton { Label = Icons.Grid, Primary = false, Handler = () => { ShellHide(); if (RequestLevels != null) RequestLevels(); } });
             Popup.PendingArt = Sprites.WinCups;
             Popup.PendingStars = stars;
+            PresentLevelReward?.Invoke(reward, stars);
             ShellPopup(Strings.OrderComplete, body, () => { if (RequestLevels != null) RequestLevels(); }, buttons.ToArray());
             for (int i = 0; i < stars; i++)
             {

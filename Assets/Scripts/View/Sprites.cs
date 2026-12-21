@@ -12,7 +12,6 @@ namespace LayerLatte
         public static Sprite BtnSecondary;
         public static Sprite BtnRound;
         public static Sprite BtnIcon;
-        public static Sprite Ribbon;
         public static Sprite Panel;
         public static Sprite LevelOpen;
         public static Sprite LevelDone;
@@ -23,6 +22,10 @@ namespace LayerLatte
         public static Sprite BoosterHint;
         public static Sprite BoosterJug;
         public static Sprite Bean;
+        public static Sprite CoinIcon;
+        public static Sprite GoldenBean;
+        public static Sprite CurrencyChip;
+        public static Sprite[][] GuestItems;
         public static Sprite WinCups;
         public static Sprite LoseSpill;
         public static Sprite Machine;
@@ -47,7 +50,6 @@ namespace LayerLatte
             BtnSecondary = Get("btn_square_secondary") ?? Get("btn_secondary");
             BtnRound = Get("btn_round");
             BtnIcon = Get("btn_square_icon") ?? BtnRound;
-            Ribbon = Get("ribbon_title");
             Panel = Get("panel_popup");
             LevelOpen = Get("level_open");
             LevelDone = Get("level_done");
@@ -58,6 +60,17 @@ namespace LayerLatte
             BoosterHint = Get("booster_hint");
             BoosterJug = Get("booster_jug");
             Bean = Get("coffee_bean");
+            CoinIcon = Get("icon_coin");
+            GoldenBean = Get("icon_bean");
+            CurrencyChip = Get("chip_currency");
+            var guests = MetaService.Data.Guests;
+            GuestItems = new Sprite[guests.Length][];
+            for (int guest = 0; guest < guests.Length; guest++)
+            {
+                GuestItems[guest] = new Sprite[guests[guest].Items.Length];
+                for (int item = 0; item < GuestItems[guest].Length; item++)
+                    GuestItems[guest][item] = Get($"Items/item_{guests[guest].Id}_{item + 1}");
+            }
             WinCups = Get("win_cups");
             LoseSpill = Get("lose_spill");
             Machine = Get("deco_machine");

@@ -93,6 +93,9 @@ namespace LayerLatte
 
         public int Motion { get { return motion; } }
 
+        internal Image[] CoachShapes() => new[] { backGlass, glass };
+
+
         public void HoldMotion()
         {
             StopCue();

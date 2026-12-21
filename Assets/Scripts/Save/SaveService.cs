@@ -41,6 +41,7 @@ namespace LayerLatte
         public int[] filled;
         public string[] poured;
         public int movesUsed;
+        public bool hasMadeMove;
         public int undo;
         public int hint;
         public int extra;
@@ -54,6 +55,13 @@ namespace LayerLatte
     {
         public float music = 0.5f;
         public float effects = 1f;
+    }
+
+    [Serializable]
+    public sealed class GuestSave
+    {
+        public string id;
+        public int fp, level, cards, served;
     }
 
     [Serializable]
@@ -77,6 +85,9 @@ namespace LayerLatte
         public int endlessBest;
         public int shiftBest;
         public int endlessGames;
+        public int coins, beans, energy, guestsSeenStars, coinsEarnedTotal, cardsFoundTotal;
+        public long energyStamp;
+        public List<GuestSave> guests = new List<GuestSave>();
     }
 
     public static class SaveService
@@ -99,6 +110,7 @@ namespace LayerLatte
                 if (data.recipesSeen == null) data.recipesSeen = new List<string>();
                 if (data.maxUnlockedLevel < 30) data.maxUnlockedLevel = 30;
                 if (data.current != null && data.current.levelId < 1) data.current = null;
+                MetaService.Initialize(data);
                 return data;
             }
             catch (Exception)
@@ -115,7 +127,9 @@ namespace LayerLatte
 
         public static SaveData Fresh()
         {
-            return new SaveData();
+            var data = new SaveData();
+            MetaService.Initialize(data);
+            return data;
         }
 
         public static int CountOf(SaveData data, string id)

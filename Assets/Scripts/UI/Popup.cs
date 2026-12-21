@@ -18,6 +18,7 @@ namespace LayerLatte
         [SerializeField] RectTransform buttons;
         [SerializeField] Image art;
         [SerializeField] Image[] stars;
+        [SerializeField] TMP_Text energyLossLabel;
         [SerializeField] Clicker dimClick;
         [SerializeField] Clicker[] buttonSlots;
         [SerializeField] Image[] buttonFaces;
@@ -69,11 +70,11 @@ namespace LayerLatte
             return view;
         }
 
-        public void Show(string ribbon, string message, Action back, params PopupButton[] actions)
+        public void Show(string heading, string message, Action back, params PopupButton[] actions)
         {
             onBack = back;
             if (dimClick != null) dimClick.Handler = () => { if (onBack != null) onBack(); };
-            if (title != null) title.text = ribbon;
+            if (title != null) title.text = heading;
             if (body != null) body.text = message ?? "";
             ShowArt();
             int count = actions == null ? 0 : actions.Length;
@@ -97,12 +98,9 @@ namespace LayerLatte
                     for (int t = 0; t < captions.Length; t++)
                         if (captions[t] != buttonLabels[i]) captions[t].gameObject.SetActive(false);
                     buttonLabels[i].text = action.Label;
-                    if (IsIcon(action.Label))
-                    {
-                        buttonLabels[i].font = Fonts.Icon;
-                        buttonLabels[i].fontSize = 58f;
-                    }
-                    else buttonLabels[i].fontSize = action.Primary ? 52f : 44f;
+                    bool iconLabel = IsIcon(action.Label);
+                    buttonLabels[i].font = iconLabel ? Fonts.Icon : Fonts.Title;
+                    buttonLabels[i].fontSize = iconLabel ? 58f : action.Primary ? 52f : 44f;
                     if (!action.Primary && action.Danger) buttonLabels[i].color = dangerColor;
                     else buttonLabels[i].color = action.Primary ? Color.white : Palette.Text;
                 }
@@ -214,6 +212,15 @@ namespace LayerLatte
                 stars[i].rectTransform.localScale = Vector3.one;
             }
         }
+
+        public void SetEnergyLoss(int energy)
+        {
+            if (energyLossLabel == null) return;
+            energyLossLabel.transform.parent.gameObject.SetActive(energy > 0);
+            if (energy > 0) energyLossLabel.text = Strings.EnergyLoss(energy);
+        }
+
+        public void SetBody(string message) { if (body != null) body.text = message; }
 
         public void Hide()
         {

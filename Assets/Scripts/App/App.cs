@@ -24,6 +24,7 @@ namespace LayerLatte
         public static void Bootstrap()
         {
             if (Save == null) Save = SaveService.Load();
+            MetaService.TickEnergy();
             Fonts.Load();
             Sprites.Load();
             Synth.Build();

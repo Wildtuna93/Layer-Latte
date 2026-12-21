@@ -21,6 +21,7 @@ namespace LayerLatte
             Body = Resources.Load<TMP_FontAsset>("Fonts/Nunito SDF") ?? Make("Fonts/Nunito-Regular");
             Bold = Resources.Load<TMP_FontAsset>("Fonts/Nunito Bold SDF") ?? Make("Fonts/Nunito-Bold");
             Icon = Resources.Load<TMP_FontAsset>("Fonts/Icons SDF") ?? Make("Fonts/MaterialSymbolsRounded");
+            if (Icon != null) MaterialReferenceManager.AddFontAsset(Icon);
             LiquidMaterial = Resources.Load<Material>("Liquid");
         }
 
@@ -59,6 +60,13 @@ namespace LayerLatte
             image.type = sprite != null && sprite.border.sqrMagnitude > 0f ? UnityEngine.UI.Image.Type.Sliced : UnityEngine.UI.Image.Type.Simple;
             image.color = Color.white;
             return image;
+        }
+
+        public static void SetProgressFill(Image fill, float progress, Color color)
+        {
+            fill.enabled = progress > 0f;
+            fill.rectTransform.anchorMax = new Vector2(progress, 1f);
+            fill.color = color;
         }
 
         public static TMP_Text Text(Transform parent, string value, float size, Color color, TMP_FontAsset font, TextAlignmentOptions align)

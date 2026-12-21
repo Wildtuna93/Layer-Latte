@@ -1,0 +1,367 @@
+{
+  "version": 1,
+  "balance": {
+    "coinsStarSteps": [
+      20,
+      30,
+      40
+    ],
+    "coinsReplay": 5,
+    "coinRate": 10,
+    "duplicateCardCoins": 15,
+    "energyMax": 60,
+    "energyRegenSeconds": 180,
+    "energyEndless": 10,
+    "energyShift": 15,
+    "energyLevelLoss": 5,
+    "energyFreeUpToLevel": 5,
+    "fpWinFirst": 10,
+    "fpWinReplay": 3,
+    "fpServeGreen": 6,
+    "fpServeYellow": 4,
+    "fpServeRed": 2,
+    "fpFavoriteMultiplier": 2,
+    "fpCard": 20,
+    "fpGuestLeft": -5,
+    "fpWrongDrink": -5,
+    "cardsAtServed": [
+      5,
+      12,
+      20
+    ],
+    "setCompleteBeans": 10,
+    "tipRegular": 1,
+    "tipClose": 3,
+    "patienceFriend": 0.15,
+    "patienceBest": 0.3
+  },
+  "friendship": [
+    {
+      "title": "New face",
+      "fp": 0,
+      "beans": 0
+    },
+    {
+      "title": "Regular",
+      "fp": 40,
+      "beans": 1
+    },
+    {
+      "title": "Friend",
+      "fp": 120,
+      "beans": 2
+    },
+    {
+      "title": "Close friend",
+      "fp": 250,
+      "beans": 3
+    },
+    {
+      "title": "Best friend",
+      "fp": 450,
+      "beans": 5
+    }
+  ],
+  "guests": [
+    {
+      "id": "emma",
+      "name": "Emma",
+      "unlockStars": 0,
+      "favorite": "latte",
+      "bio": "Writes poems between sips. Always sits by the window.",
+      "items": [
+        {
+          "name": "Poem Notebook",
+          "icon": "ea19"
+        },
+        {
+          "name": "Sunflower",
+          "icon": "e545"
+        },
+        {
+          "name": "Headphones",
+          "icon": "f01f"
+        },
+        {
+          "name": "Polaroid",
+          "icon": "e412"
+        }
+      ]
+    },
+    {
+      "id": "jack",
+      "name": "Jack",
+      "unlockStars": 0,
+      "favorite": "cappuccino",
+      "bio": "Skates in, orders fast, leaves a mess of crumbs.",
+      "items": [
+        {
+          "name": "Skateboard",
+          "icon": "e511"
+        },
+        {
+          "name": "Hoodie",
+          "icon": "f19e"
+        },
+        {
+          "name": "Game Pad",
+          "icon": "ea28"
+        },
+        {
+          "name": "Lucky Key",
+          "icon": "e73c"
+        }
+      ]
+    },
+    {
+      "id": "rose",
+      "name": "Rose",
+      "unlockStars": 0,
+      "favorite": "berry_raf",
+      "bio": "Paints the café on napkins and gives them away.",
+      "items": [
+        {
+          "name": "Palette",
+          "icon": "e40a"
+        },
+        {
+          "name": "Brush",
+          "icon": "e3ae"
+        },
+        {
+          "name": "Red Umbrella",
+          "icon": "f1ad"
+        },
+        {
+          "name": "Berry Cake",
+          "icon": "e7e9"
+        }
+      ]
+    },
+    {
+      "id": "leo",
+      "name": "Leo",
+      "unlockStars": 0,
+      "favorite": "mocha",
+      "bio": "Plays piano in the evenings. Hums while he waits.",
+      "items": [
+        {
+          "name": "Sheet Music",
+          "icon": "e405"
+        },
+        {
+          "name": "Mini Keyboard",
+          "icon": "e521"
+        },
+        {
+          "name": "Wristwatch",
+          "icon": "e334"
+        },
+        {
+          "name": "Backpack",
+          "icon": "f19c"
+        }
+      ]
+    },
+    {
+      "id": "maya",
+      "name": "Maya",
+      "unlockStars": 0,
+      "favorite": "matcha_latte",
+      "bio": "Yoga teacher. Calm, kind and never in a hurry.",
+      "items": [
+        {
+          "name": "Yoga Mat",
+          "icon": "eb4c"
+        },
+        {
+          "name": "Little Plant",
+          "icon": "f089"
+        },
+        {
+          "name": "Novel",
+          "icon": "e666"
+        },
+        {
+          "name": "Ice Cream",
+          "icon": "ea69"
+        }
+      ]
+    },
+    {
+      "id": "oliver",
+      "name": "Oliver",
+      "unlockStars": 0,
+      "favorite": "hot_chocolate",
+      "bio": "Walks his puppy past every morning. Loves sweets.",
+      "items": [
+        {
+          "name": "Puppy Toy",
+          "icon": "e91d"
+        },
+        {
+          "name": "Big Cookie",
+          "icon": "eaac"
+        },
+        {
+          "name": "Toy Boat",
+          "icon": "e502"
+        },
+        {
+          "name": "Star Sticker",
+          "icon": "e8d0"
+        }
+      ]
+    },
+    {
+      "id": "hiro",
+      "name": "Hiro",
+      "unlockStars": 8,
+      "favorite": "big_mocha",
+      "bio": "Codes all night, needs the biggest cup you have.",
+      "items": [
+        {
+          "name": "Laptop",
+          "icon": "e320"
+        },
+        {
+          "name": "Rice Bowl",
+          "icon": "f1f5"
+        },
+        {
+          "name": "Chemistry Set",
+          "icon": "ea4b"
+        },
+        {
+          "name": "Bike",
+          "icon": "e52f"
+        }
+      ]
+    },
+    {
+      "id": "sofia",
+      "name": "Sofia",
+      "unlockStars": 16,
+      "favorite": "caramel_latte",
+      "bio": "Fashion designer. Sketches outfits for other guests.",
+      "items": [
+        {
+          "name": "Glasses",
+          "icon": "f6ee"
+        },
+        {
+          "name": "Croissant",
+          "icon": "ea53"
+        },
+        {
+          "name": "Sketch Pen",
+          "icon": "e746"
+        },
+        {
+          "name": "Ring",
+          "icon": "ead5"
+        }
+      ]
+    },
+    {
+      "id": "arthur",
+      "name": "Arthur",
+      "unlockStars": 26,
+      "favorite": "latte",
+      "bio": "Retired explorer with a story for every cup.",
+      "items": [
+        {
+          "name": "Old Clock",
+          "icon": "efd6"
+        },
+        {
+          "name": "World Map",
+          "icon": "e2db"
+        },
+        {
+          "name": "Hiking Boots",
+          "icon": "e50a"
+        },
+        {
+          "name": "Trophy",
+          "icon": "ea23"
+        }
+      ]
+    },
+    {
+      "id": "zara",
+      "name": "Zara",
+      "unlockStars": 38,
+      "favorite": "big_berry_latte",
+      "bio": "Travels the world and brings back gifts for everyone.",
+      "items": [
+        {
+          "name": "Plane Ticket",
+          "icon": "e905"
+        },
+        {
+          "name": "Party Popper",
+          "icon": "ea65"
+        },
+        {
+          "name": "Gift Box",
+          "icon": "e8f6"
+        },
+        {
+          "name": "Lucky Coin",
+          "icon": "e8e0"
+        }
+      ]
+    },
+    {
+      "id": "omar",
+      "name": "Omar",
+      "unlockStars": 52,
+      "favorite": "mocha",
+      "bio": "Forest ranger. Quiet, but his laugh fills the room.",
+      "items": [
+        {
+          "name": "Forest Map",
+          "icon": "ea99"
+        },
+        {
+          "name": "Travel Mug",
+          "icon": "eb44"
+        },
+        {
+          "name": "Heart Pendant",
+          "icon": "e87e"
+        },
+        {
+          "name": "Compass",
+          "icon": "e2db"
+        }
+      ]
+    },
+    {
+      "id": "lily",
+      "name": "Lily",
+      "unlockStars": 68,
+      "favorite": "caramel_latte",
+      "bio": "Bakes cupcakes for the café on her days off.",
+      "items": [
+        {
+          "name": "Cupcake",
+          "icon": "e7e9"
+        },
+        {
+          "name": "Flower Crown",
+          "icon": "e545"
+        },
+        {
+          "name": "Kitten Toy",
+          "icon": "e91d"
+        },
+        {
+          "name": "Sparkle Sticker",
+          "icon": "e8d0"
+        }
+      ]
+    }
+  ]
+}

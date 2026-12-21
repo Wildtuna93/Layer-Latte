@@ -94,18 +94,16 @@ namespace LayerLatte
             Sprites.Backdrop(root, false);
             var backBtn = Ui.RoundButton(root, Icons.ArrowBack, 110f, back);
             Ui.TopLeft(backBtn, new Vector2(36f, 36f), new Vector2(110f, 110f));
-            if (Sprites.Ribbon != null)
+            if (Sprites.Panel != null)
             {
-                var ribbon = Ui.Image(root, "Ribbon", Sprites.Ribbon);
-                ribbon.color = Color.white;
-                ribbon.type = Image.Type.Sliced;
-                var rr = ribbon.rectTransform;
-                rr.anchorMin = rr.anchorMax = new Vector2(0.5f, 1f);
-                rr.pivot = new Vector2(0.5f, 1f);
-                rr.sizeDelta = new Vector2(560f, 150f);
-                rr.anchoredPosition = new Vector2(0f, -16f);
+                var plate = Ui.Image(root, "Title Plate", Sprites.Panel);
+                plate.raycastTarget = false;
+                var rect = plate.rectTransform;
+                rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1f);
+                rect.sizeDelta = new Vector2(420f, 124f);
+                rect.anchoredPosition = new Vector2(0f, -95f);
             }
-            var title = Ui.Text(root, Strings.Levels, 64, Sprites.Ribbon != null ? Color.white : Palette.Text, Fonts.Title, TextAlignmentOptions.Center);
+            var title = Ui.Text(root, Strings.Levels, 64, Palette.Text, Fonts.Title, TextAlignmentOptions.Center);
             var tr = title.rectTransform;
             tr.anchorMin = new Vector2(0f, 1f);
             tr.anchorMax = new Vector2(1f, 1f);

@@ -18,6 +18,11 @@ namespace LayerLatte
         [SerializeField] TMP_Text playSubtitle;
         [SerializeField] RectTransform playButton;
         [SerializeField] VesselWidget[] decorCups;
+        [SerializeField] CurrencyBar currencyBar;
+        [SerializeField] Clicker endlessClick, shiftClick, guestsClick;
+        [SerializeField] TMP_Text endlessBest, shiftBest;
+        [SerializeField] EnergyCost endlessCost, shiftCost;
+        [SerializeField] RectTransform guestNotice;
 
         public void Open(Action play, Action levels, Action how, Action stats, Action settings)
         {
@@ -28,8 +33,22 @@ namespace LayerLatte
             if (howClick != null) howClick.Handler = how;
             if (starLabel != null) starLabel.text = Strings.StarCount(SaveService.TotalStars(App.Save));
             if (playSubtitle != null) playSubtitle.text = Strings.Level(NextLevel());
-            BindServiceButtons();
+            if (endlessClick != null) endlessClick.Handler = () => MainController.Instance?.PlayEndless();
+            if (shiftClick != null) shiftClick.Handler = () => MainController.Instance?.PlayShift();
+            if (guestsClick != null) guestsClick.Handler = () => MainController.Instance?.ShowGuests();
+            if (endlessBest != null)
+                endlessBest.text = App.Save.endlessBest > 0 ? Strings.BestLabel(MetaService.RunCoins(App.Save.endlessBest)) : "";
+            if (shiftBest != null)
+                shiftBest.text = App.Save.shiftBest > 0 ? Strings.BestLabel(MetaService.RunCoins(App.Save.shiftBest)) : Strings.ShiftDuration;
+            if (currencyBar != null)
+            {
+                currencyBar.Refreshed -= RefreshCosts;
+                currencyBar.Refreshed += RefreshCosts;
+                currencyBar.Open(text => MainController.Instance?.Toast(text));
+            }
+            RefreshGuestNotice();
             StopAllCoroutines();
+            if (guestNotice != null && guestNotice.gameObject.activeSelf) StartCoroutine(PulseNotice());
             if (playButton != null) StartCoroutine(Breathe(playButton));
             if (decorCups == null) return;
             for (int i = 0; i < decorCups.Length; i++)
@@ -39,52 +58,32 @@ namespace LayerLatte
             }
         }
 
-        void BindServiceButtons()
+        public void RefreshWallet() { if (currencyBar != null) currencyBar.Refresh(); }
+
+        void RefreshCosts()
         {
-            var endless = transform.Find("Endless Button") as RectTransform;
-            if (endless == null)
-            {
-                endless = Ui.Button(transform, Strings.Endless, new Vector2(640f, 156f), false, null);
-                Pin(endless, 340f, endless.sizeDelta);
-            }
-            var shift = transform.Find("Shift Button") as RectTransform;
-            if (shift == null)
-            {
-                shift = Instantiate(endless, transform, false);
-                shift.name = "Shift Button";
-                var center = endless.anchoredPosition;
-                const float gap = 24f;
-                float width = (endless.sizeDelta.x - gap) * 0.5f;
-                float offset = (width + gap) * 0.5f;
-                endless.sizeDelta = shift.sizeDelta = new Vector2(width, endless.sizeDelta.y);
-                endless.anchoredPosition = center + Vector2.left * offset;
-                shift.anchoredPosition = center + Vector2.right * offset;
+            if (endlessCost != null) endlessCost.Refresh(MetaService.Balance.EnergyEndless);
+            if (shiftCost != null) shiftCost.Refresh(MetaService.Balance.EnergyShift);
+        }
 
-                var title = shift.GetComponentInChildren<TMP_Text>(true);
-                title.text = Strings.TimedShift;
-                var titleRect = title.rectTransform;
-                titleRect.anchorMin = new Vector2(0.1f, 0.43f);
-                titleRect.anchorMax = new Vector2(0.9f, 0.82f);
-                titleRect.offsetMin = titleRect.offsetMax = Vector2.zero;
-                if (shift.Find("Best") == null)
-                {
-                    var detail = Ui.Text(shift, "", 27, Palette.TextSoft, Fonts.Body, TextAlignmentOptions.Center);
-                    detail.name = "Best";
-                    detail.rectTransform.anchorMin = new Vector2(0.1f, 0.12f);
-                    detail.rectTransform.anchorMax = new Vector2(0.9f, 0.43f);
-                    detail.rectTransform.offsetMin = detail.rectTransform.offsetMax = Vector2.zero;
-                }
-            }
+        internal void ShowDenied(ServiceMode mode)
+        {
+            var badge = mode == ServiceMode.Shift ? shiftCost : endlessCost;
+            if (badge != null) badge.Denied();
+        }
 
-            endless.GetComponent<Clicker>().Handler = () => MainController.Instance?.PlayEndless();
-            shift.GetComponent<Clicker>().Handler = () => MainController.Instance?.PlayShift();
-            var endlessBest = endless.Find("Best")?.GetComponent<TMP_Text>();
-            if (endlessBest != null)
-                endlessBest.text = App.Save.endlessBest > 0 ? Strings.BestLabel(App.Save.endlessBest) : "";
-            var shiftBest = shift.Find("Best").GetComponent<TMP_Text>();
-            shiftBest.text = App.Save.shiftBest > 0
-                ? Strings.ShiftDuration + " · " + Strings.BestLabel(App.Save.shiftBest)
-                : Strings.ShiftDuration;
+        public void RefreshGuestNotice()
+        {
+            if (guestNotice != null) guestNotice.gameObject.SetActive(MetaService.HasUnseenGuest());
+        }
+
+        IEnumerator PulseNotice()
+        {
+            while (guestNotice.gameObject.activeSelf)
+            {
+                guestNotice.localScale = Vector3.one * (1f + 0.1f * (1f - Mathf.Cos(Time.unscaledTime * Mathf.PI * 2f / 1.2f)));
+                yield return null;
+            }
         }
 
 #if UNITY_EDITOR
@@ -185,7 +184,6 @@ namespace LayerLatte
             var howBtn = Ui.Button(root, Strings.HowToPlay, new Vector2(640f, 156f), false, how);
             Pin(howBtn, howCenter, new Vector2(640f, 156f));
             howBtn.anchoredPosition = new Vector2(-56f, howCenter);
-            screen.BindServiceButtons();
             return screen;
         }
 
